@@ -235,6 +235,9 @@ ROOT_DAYS = 5               # root phase [d]: assumption without source (the roo
 # Isolated dt tests (2026-11, 8 seeds, ana_L_scale 3): anastomoses per tip independent of dt, but the network after 2 d is
 # ~15 % smaller at dt = 0.25 h without anastomosis (tip growth per time −6 %, branching follows) and ~25 % with it
 STEPS_PER_DAY = 24
+# one progress line in the job output every PROGRESS_EVERY time steps (makeSimulation progress_every; None = silent).
+# The smoke test sets it to STEPS_PER_DAY (one line per simulated day); SA runs stay silent (2300 output files)
+PROGRESS_EVERY = None
 # simulation after t* [h]: the wave fits need the longer window. Long test (Phase 0): at 60 h K1 763 / K2 0.071, at 120 h
 # K1 1422 / K2 0.151 (targets 1400 / 0.15); Fig. 2 of the paper spans about 3 days. Wave quantities over 0..120 h
 HOURS_HYPHAE = 120

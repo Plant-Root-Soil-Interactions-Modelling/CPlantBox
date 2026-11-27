@@ -71,6 +71,7 @@ def check_extras(raw, warnings):
 
 
 def run_point(point, quick):
+    config.PROGRESS_EVERY = config.STEPS_PER_DAY   # one line per simulated day in slurmOut/sa_smoke-*.out
     if quick:
         config.HOURS_HYPHAE = 12
         config.SNAPSHOT_HOURS = [6, 12]

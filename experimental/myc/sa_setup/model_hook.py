@@ -285,7 +285,7 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
         seed, str(xml_path.parent) + "/", xml_path.stem, dish["height"], dish["petri_dish"], dish["small_hyphae_dish"],
         dish["half_dish"], dt, nSteps, hours, "sim", max_wait_days=config.MAX_WAIT_DAYS, stats=stats,
         min_growing_tips=config.MIN_GROWING_TIPS, stall_fraction=config.STALL_FRACTION, turn_off_root_growth=not roots_on,
-        **sim_args)
+        progress_every=config.PROGRESS_EVERY, **sim_args)
     if time_star is None:
         # hyphal length (all hyphae) on the fungal side at the stop: the experiment excluded plates with no more than 1 cm
         # (unhealthy AMF); run_one marks such runs "excluded", the others (more, but no t*) "failed"
