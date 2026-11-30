@@ -192,7 +192,7 @@ double GrassLeaf::getParameter(std::string name, std::map<std::string, double> a
                 double p = cumLen / param()->sheathLength;
                 double a0 = parent.lock()->param()->a;                                     // parent radius
                 double a1 = 1.01 * (a0 + tan(initialSheathAngle) * param()->sheathLength); // parent radius + sheath vertical displacement add 1%
-                return a0 * (1. - p) + a1 * p;                                             // linearly interpolate
+                return (a0 * (1. - p) + a1 * p);                                           // linearly interpolate
             } else {
                 return param()->a; // represents leaf vein
             }

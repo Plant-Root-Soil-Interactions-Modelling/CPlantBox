@@ -143,7 +143,7 @@ class Maize(pb.Plant):
         self.cre_ = get_crown_root_emergence()
         self.number_of_leafs = 0
         self.ll_ = get_leaf_blade_lenght()
-        self.sl_ = get_leaf_sheath_length()
+        self.sl_ = get_leaf_sheath_length_internodes()
         self.lw_ = get_leaf_width()
 
     def initializeReader(self):
@@ -295,7 +295,7 @@ if __name__ == "__main__":
     #     plant.simulate(dt)
     # ana = pb.SegmentAnalyser(plant)
     # ana.addAge(sim_time)
-    # vp.plot_plant(ana, "subType")  # Interactive plot, using vtk "age"
+    # vp.plot_plant(ana, "age")  # Interactive plot, using vtk "age"
     # dd
 
     sim_time = 120  # 120 # days

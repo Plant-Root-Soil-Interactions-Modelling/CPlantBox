@@ -31,37 +31,24 @@ class ExoGraviTropism(pb.Tropism):
 #
 # Leaf geometery
 #
-def get_leaf_sheath_length():
-    leaf_sheath_length = np.array([0.0, 0.03, 0.04, 0.05, 0.07, 0.09, 0.12, 0.15, 0.18, 0.22, 0.25, 0.28, 0.30, 0.28, 0.25, 0.22, 0.18, 0.10, 0.09, 0.07])  # [m] last
-    return leaf_sheath_length * 100  # [m] -> [cm]
+def get_leaf_sheath_length():  # Andrieu et al. (2021)
+    sheath_lengths_M52 = np.array([0, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 22, 22, 21, 20, 18, 16, 14, 11, 8])  # cm, nodes 1–19
+    # no leaf at node 0
+    return sheath_lengths_M52
 
 
-def get_leaf_blade_lenght():
-    leaf_length = np.array(
-        [
-            0.0,  # one leaf more than internodes at the base
-            0.5 * 0.35,
-            0.5 * 0.35,
-            0.35,  # 1–3: basal
-            0.55,
-            0.55,
-            0.55,  # 4–6
-            0.75,
-            0.75,
-            0.75,  # 7–9
-            0.85,
-            0.85,
-            0.85,  # 10–12
-            0.675,
-            0.675,
-            0.675,  # 13–15
-            0.40,
-            0.40,
-            0.40,
-            0.40,  # 16–19
-        ]
-    )  # [m]
-    return leaf_length * 100  # [m] -> [cm]
+def get_leaf_sheath_length_internodes():
+    il = get_internode_lenght2()
+    sl = il[1:]
+    sl = np.insert(sl, 0, 0.0)
+    sl = np.append(sl, 0.0)
+    return sl  # [m] -> [cm]
+
+
+def get_leaf_blade_lenght():  # Andrieu et al. (2021)
+    blade_lengths_M52 = np.array([0, 5, 10, 16, 21, 25, 30, 36, 43, 50, 55, 58, 58, 55, 51, 46, 39, 32, 24, 15])  # cm, nodes 1–19
+    # no leaf at node 0
+    return blade_lengths_M52
 
 
 def get_leaf_width():
@@ -182,19 +169,30 @@ def get_crown_root_radii():
 
 if __name__ == "__main__":
 
-    ln = get_internode_lenght()
-    ln2 = get_internode_lenght2()
-    plt.ylim(0, max(ln) * 1.1)
-    plt.plot(ln, "*", label="parametrisation 1")
-    plt.plot(ln2, "*", label="parametrisation 2")
-    plt.xlabel("Internode number")
-    plt.ylabel("Internode length [cm]")
-    plt.legend()
-    plt.show()
+    # ln = get_internode_lenght()
+    # ln2 = get_internode_lenght2()
+    # sl = get_leaf_sheath_length()
+    # sl2 = get_leaf_sheath_length_internodes()
+    # plt.ylim(0, max(ln) * 1.1)
+    # # plt.plot(ln, "*", label="parametrisation 1")
+    # plt.plot(ln2, "*", label="parametrisation 2")
+    # # plt.plot(sl, "*", label="sheath length")
+    # plt.plot(sl2, "*", label="sheath length internodes")
+    # plt.xlabel("Internode number")
+    # plt.ylabel("Internode length [cm]")
+    # plt.legend()
+    # plt.show()
 
-    bl = get_leaf_blade_lenght()
-    sln = np.cumsum(ln)
-    plt.plot(bl[1:], sln, "g*")
-    plt.xlabel("Blade length [cm]")
-    plt.ylabel("Cumulative internode length [cm]")
-    plt.show()
+    # bl = get_leaf_blade_lenght()
+    # sln = np.cumsum(ln)
+    # plt.plot(bl[1:], sln, "g*")
+    # plt.xlabel("Blade length [cm]")
+    # plt.ylabel("Cumulative internode length [cm]")
+    # plt.show()
+
+    delays = get_leaf_emergence_days_internodes()
+    print(delays)
+
+    leaf_length = get_leaf_sheath_length_internodes() + get_leaf_blade_lenght()
+    r = leaf_length / 15
+    print(r)
