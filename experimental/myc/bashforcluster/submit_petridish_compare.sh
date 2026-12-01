@@ -8,6 +8,8 @@
 # Usage, from the home directory (where the other job scripts are):
 #   bash submit_petridish_compare.sh xml ana=0 distTH=0.005 distTH=0.02 distTH=0.05
 #   bash submit_petridish_compare.sh --seeds=10-59 --throttle=20 ana=0 "distTH=0.02 ana=0.5"
+#   bash submit_petridish_compare.sh xml xml=sa_setup/calibration_v1/best_params_eval34.xml   # other parameter file
+#        (path relative to experimental/myc)
 # Options:
 #   --build          build job (build_plantbox.sh) before, the array waits for it
 #   --seeds=A-B      seeds A to B for every run (default 10-109)
@@ -54,7 +56,11 @@ for s in "${sets[@]}"; do
         if [[ "$p" != *=* ]]; then
             echo "parameter $p is not name=value" >&2; exit 1
         fi
-        run="${run}_${p/=/-}"
+        if [[ "$p" == xml=* ]]; then
+            f="${p#xml=}"; run="${run}_$(basename "${f%.xml}")"   # parameter file: only its name in the run name
+        else
+            run="${run}_${p/=/-}"
+        fi
     done
     for r in "${runs[@]}"; do
         if [ "$r" == "$run" ]; then

@@ -18,8 +18,10 @@ def peak_memory_mb():
     # peak resident memory of this process so far (ru_maxrss is in kB on Linux)
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
-# Usage: python3 petridishsimauto.py <seed> [name=value ...]
+# Usage: python3 petridishsimauto.py <seed> [xml=<file>] [name=value ...]
 # one seed per run, e.g. one per cluster job (see run_petridish.sh). Seed 0 means random seed in CPlantBox, so use seeds > 0.
+# xml=<file>: parameter file instead of tomatoparameters/TwoHyphaePlusBAS.xml, path relative to experimental/myc,
+# e.g. xml=sa_setup/calibration_v1/best_params_eval34.xml
 # name=value: hyphal parameters set for all hyphal sub types instead of the values of the xml, e.g. distTH=0.02 or ana=0
 # (no anastomosis, the network grows without fusion), see amfs.setHyphaeParameters; stored in run_info.json
 # Results go below $PETRIDISH_OUT (set in run_petridish.sh, else petridish_results) into folders named by the run
@@ -28,14 +30,18 @@ def peak_memory_mb():
 # I changed the c++ code, so set might not be valid anymore
 # good_seeds = [10, 25, 45, 50, 70, 105, 115, 125]
 if len(sys.argv) < 2 or not all(a.count("=") == 1 for a in sys.argv[2:]):
-    sys.exit("Usage: python3 petridishsimauto.py <seed> [name=value ...]")
+    sys.exit("Usage: python3 petridishsimauto.py <seed> [xml=<file>] [name=value ...]")
 seed = int(sys.argv[1])
-hyphae_parameters = {k: float(v) for k, v in (a.split("=") for a in sys.argv[2:])}
+args = dict(a.split("=") for a in sys.argv[2:])
+xml_file = args.pop("xml", "tomatoparameters/TwoHyphaePlusBAS.xml")
+if not os.path.isfile(xml_file):
+    sys.exit("parameter file " + xml_file + " not found (path relative to experimental/myc)")
+hyphae_parameters = {k: float(v) for k, v in args.items()}
 tipdist_R_max = 0.1  # [cm] smallest distance of each growing tip to a hypha it could fuse with is stored up to this distance (amfd.getTipDistances)
 out = amfio.petridishOutputDirs()
 results_dir = out["densities"]
-path = "tomatoparameters/"
-name = "TwoHyphaePlusBAS"
+path = os.path.dirname(xml_file) + "/"
+name = os.path.splitext(os.path.basename(xml_file))[0]
 animation = False
 show_3d = False      # vtk window after each simulation (blocks until closed)
 hours_hyphae = 80   ### HIER VERÄNDERUNG DAUER HYPHEN SIMULATION

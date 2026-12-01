@@ -10,6 +10,8 @@
 #   bash submit_petridish.sh --build         # build job first, the array waits for it
 #   bash submit_petridish.sh ana=0           # network without anastomoses (tip distances for any R, petridishcompare.py)
 #   bash submit_petridish.sh distTH=0.02     # other anastomosis distance [cm]
+#   bash submit_petridish.sh --seeds=10-10 xml=sa_setup/calibration_v1/best_params_eval34.xml   # other parameter file
+#                                            # (path relative to experimental/myc)
 #   bash submit_petridish.sh --seeds=10-59 --throttle=20 distTH=0.02
 # Several runs in one array and their comparison: submit_petridish_compare.sh
 #
