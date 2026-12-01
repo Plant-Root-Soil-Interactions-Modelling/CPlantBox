@@ -61,8 +61,9 @@ def getActiveTipsPerRing(times, plant, rings, ot = 5):
     # all sub types together, see getActiveTipsPerRingPerSubtype
     return sum(getActiveTipsPerRingPerSubtype(times, plant, rings, ot).values())
 
-def getActiveTipsPerRingPerSubtype(times, plant, rings, ot = 5):
+def getActiveTipsPerRingPerSubtype(times, plant, rings, ot = 5, classify = None):
     # {sub type: matrix} with the matrices of getActiveTipsPerRing for each sub type
+    # classify: function organ -> key, groups by that key instead of the sub type (e.g. imageTipClassifier)
     # number of actively growing tips per ring at times[1:] (rings x len(times)-1, same layout as getParasPerRing),
     # reconstructed from the final plant: an organ is growing at time t if it was created (node 0) before t and
     # its last node was created after the start of the interval (times[i], times[i+1] = t]. Its tip at time t is its last node created until t.
@@ -74,7 +75,7 @@ def getActiveTipsPerRingPerSubtype(times, plant, rings, ot = 5):
     mats = {}
     ringOfNode = {} # global node id -> ring index (-1 = in no ring)
     for o in plant.getOrgans(ot):
-        st = int(o.getParameter("subType"))
+        st = int(o.getParameter("subType")) if classify is None else classify(o)
         if st not in mats:
             mats[st] = np.zeros((len(rings), len(t_eval)))
         mat = mats[st]
@@ -101,7 +102,48 @@ def getActiveTipsPerRingPerSubtype(times, plant, rings, ot = 5):
         mats[0] = np.zeros((len(rings), len(t_eval)))
     return mats
 
-def getBranchingPerRing(times, plant, rings, ot = 5, child_subtype = None):
+def imageTipClassifier(plant, threshold = 0.25, t_end = None, ot = 5):
+    # tip classification of Oyarte Galvez et al. 2025 (Methods, "Classifying growing tips into BAS and RH"): a growing tip is a RH
+    # tip if its final position is more than threshold (2.5 mm) away from its initial position, all other growing tips are BAS.
+    # Here per organ: x-y distance between its first node and its last node created until t_end [d] (default: the end of the
+    # simulation, i.e. the end of the observation). Returns a function organ -> "rh" | "bas" (for classify / organ_filter)
+    rh = set()
+    for o in plant.getOrgans(ot):
+        n = o.getNumberOfNodes()
+        if n < 2:
+            continue
+        k = n - 1
+        if t_end is not None:
+            cts = np.array([o.getNodeCT(i) for i in range(n)])
+            k = int(np.searchsorted(cts, t_end + 1.e-9, side="right")) - 1
+            if k < 1:
+                continue
+        p0, p1 = o.getNode(0), o.getNode(k)
+        if np.hypot(p1.x - p0.x, p1.y - p0.y) > threshold:
+            rh.add(o.getId())
+    return lambda o: "rh" if o.getId() in rh else "bas"
+
+def getAnastomosisPerRing(times, plant, rings, ot = 5, organ_filter = None):
+    # anastomosis events per ring in each interval (times[i], times[i+1]] (rings x len(times)-1), at the merge point (last node of the
+    # fused hypha, creation time of that node), only hyphae with organ_filter(o) True (default: all). Comparable to "anastomosis_new" of
+    # getParasPerRing (there the ring of the midpoint of the last segment)
+    times = np.asarray(times)
+    mat = np.zeros((len(rings), len(times) - 1))
+    for o in plant.getOrgans(ot):
+        if int(o.getParameter("mergePointID")) < 0 or (organ_filter is not None and not organ_filter(o)):
+            continue
+        k = o.getNumberOfNodes() - 1
+        j = np.searchsorted(times, o.getNodeCT(k), side="left")
+        if j < 1 or j >= len(times):
+            continue
+        p = o.getNode(k)
+        for r, ring in enumerate(rings):
+            if ring.getDist(p) < 0:
+                mat[r, j - 1] += 1
+                break
+    return mat
+
+def getBranchingPerRing(times, plant, rings, ot = 5, child_subtype = None, child_filter = None):
     # branching events per ring in each interval (times[i], times[i+1]] (rings x len(times)-1, same layout as getParasPerRing), at the
     # branching point (node 0 of the child). A tip split creates two children at the same time and place (Hyphae::simulate, b_prob > 0.5),
     # a lateral branch one: children are grouped by (parent, creation time, position), each group is one event.
@@ -115,6 +157,8 @@ def getBranchingPerRing(times, plant, rings, ot = 5, child_subtype = None):
         if parent is None or parent.organType() != ot:
             continue
         if child_subtype is not None and int(o.getParameter("subType")) != child_subtype:
+            continue
+        if child_filter is not None and not child_filter(o):   # e.g. only children classified as RH tips (imageTipClassifier)
             continue
         p = o.getNode(0)
         events[(parent.getId(), round(o.getNodeCT(0), 9), round(p.x, 6), round(p.y, 6), round(p.z, 6))] = p
@@ -364,6 +408,8 @@ def anastomosisAlpha(simulations, min_tips = 5):
     # hyphae. The fraction of the growing tips that fuse per hour is f = a / n = alpha rho (alpha 23 um/h, rho 0.87 mm mm^-2: f = 2 %/h).
     # Same as C of encounterC (alpha = 1e6 C) up to the weighting of the points. Returns {"total", "runner", "bas": alpha}, nan without points
     suffix = {"total": "", "runner": "_runner", "bas": "_bas"}
+    if all("ana_new_rhimg" in sim and "active_tips_rhimg" in sim for sim in simulations):
+        suffix["rh_image"] = "_rhimg"   # RH tips as the experiment classifies them (imageTipClassifier)
     a_sum = dict.fromkeys(suffix, 0.)
     rn_sum = dict.fromkeys(suffix, 0.)
     for sim in simulations:

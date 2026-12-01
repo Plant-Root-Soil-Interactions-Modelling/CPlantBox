@@ -319,6 +319,18 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
            "branch_new_runner": amfd.getBranchingPerRing(times, mycp, rings, child_subtype=config.RUNNER),
            "wait_days": stats["wait_days"], "steps_per_day": steps_per_day, "roots_on": roots_on,
            "ring_center_y": center_y, "n_crossings_tstar": n_cross, "ring_radius": config.RING_RADIUS}
+    try:   # tips classified as the experiment (2.5 mm displacement, end of the simulation): comparison to the sub types
+        cls = amfd.imageTipClassifier(mycp, config.RH_TIP_DISPLACEMENT)
+        tips_img = amfd.getActiveTipsPerRingPerSubtype(times, mycp, rings, classify=cls)
+        is_rh = lambda o: cls(o) == "rh"
+        raw.update({"active_tips_rhimg": tips_img.get("rh", zeros), "active_tips_basimg": tips_img.get("bas", zeros),
+                    "ana_new_rhimg": amfd.getAnastomosisPerRing(times, mycp, rings, organ_filter=is_rh),
+                    "ana_new_event": amfd.getAnastomosisPerRing(times, mycp, rings),   # all, same counting (check)
+                    "branch_new_rhimg": amfd.getBranchingPerRing(times, mycp, rings, child_filter=is_rh),
+                    "rh_tip_displacement": config.RH_TIP_DISPLACEMENT})
+    except Exception:
+        import traceback
+        raw["tipclass_error"] = traceback.format_exc()[-2000:]
     try:   # diagnostics only: an error here should not cost the run
         raw.update(influx_diagnostics(mycp, -dish["barrier_thickness"] / 2))
         raw.update(frozen_diagnostics(mycp, -dish["barrier_thickness"] / 2, raw["diag_edges"]))

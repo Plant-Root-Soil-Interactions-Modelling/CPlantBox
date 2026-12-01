@@ -69,6 +69,9 @@ def bas_diagnostics(raw, j):
     if "active_tips_bas" in raw:
         t_all = float(raw["active_tips"][:, j].sum())
         out["tip_share_bas"] = float(raw["active_tips_bas"][:, j].sum()) / t_all if t_all > 0 else np.nan
+    if "active_tips_basimg" in raw:   # same, tips classified as the experiment (2.5 mm displacement)
+        t_all = float(raw["active_tips"][:, j].sum())
+        out["tip_share_bas_image"] = float(raw["active_tips_basimg"][:, j].sum()) / t_all if t_all > 0 else np.nan
     return out
 
 
@@ -221,8 +224,11 @@ def image_outputs(raw, hour, n_ana):
 
 def prepare(sim, hour):
     """Expensive part per run (fits), sim from truncate(raw, hour). The pooled quantities reuse it (bootstrap)."""
-    sim_rh = dict(sim, tip_dens=sim["active_tips_runner"] / np.asarray(sim["area"]).reshape(-1, 1))
-    return {"sim": sim, "table": fit_table(sim_rh), "front_speed": front_speed(sim, hour),
+    area = np.asarray(sim["area"]).reshape(-1, 1)
+    sim_rh = dict(sim, tip_dens=sim["active_tips_runner"] / area)
+    # comparison: RH tips as the experiment classifies them (2.5 mm displacement, model_hook), None for older raw.npz
+    table_img = fit_table(dict(sim, tip_dens=sim["active_tips_rhimg"] / area)) if "active_tips_rhimg" in sim else None
+    return {"sim": sim, "table": fit_table(sim_rh), "table_img": table_img, "front_speed": front_speed(sim, hour),
             "front_tip_speed": _speed_mean(sim, "diag_front_tip_speed", hour),
             "tip_speed_mean": _speed_mean(sim, "diag_tip_speed_all", hour)}
 
@@ -240,7 +246,7 @@ def wave_quantities(preps):
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return {
+        return {**_image_tip_variants(preps), **{
             "alpha": float(amfd.anastomosisAlpha(sims, min_tips=config.ENCOUNTER_MIN_TIPS)["runner"]),
             "beta": float(amfd.branchingRate(sims, min_tips=config.ENCOUNTER_MIN_TIPS, suffix="_runner")),
             "K1": med(good_K1, good_K1.K1),
@@ -258,7 +264,25 @@ def wave_quantities(preps):
             "v_tips": velocity(good_tips.t_tip, good_tips.r),
             "v_length_sat": velocity(good_K1.t_n, good_K1.r),
             "n_wave_rings": len(good), "n_K1_rings": len(good_K1), "n_tip_rings": len(good_tips),
-        }
+        }}
+
+
+def _image_tip_variants(preps):
+    """Comparison variants (no SA outputs, no targets) with the RH tips as the experiment classifies them (displacement
+    > RH_TIP_DISPLACEMENT, imageTipClassifier) instead of the runner sub type: alpha, beta, K2, wave_width and the share of
+    such tips among the growing runner tips. {} for older raw.npz."""
+    if any(p.get("table_img") is None for p in preps):
+        return {}
+    sims = [p["sim"] for p in preps]
+    _, _, good_tips = good_rings(pd.concat([p["table_img"] for p in preps], ignore_index=True))
+    med = lambda x: float(np.median(x)) if len(good_tips) >= config.MIN_RINGS else np.nan
+    rh = sum(float(s["active_tips_rhimg"][:, 1:].sum()) for s in sims)
+    run = sum(float(s["active_tips_runner"][:, 1:].sum()) for s in sims)
+    return {"alpha_image": float(amfd.anastomosisAlpha(sims, min_tips=config.ENCOUNTER_MIN_TIPS).get("rh_image", np.nan)),
+            "beta_image": float(amfd.branchingRate(sims, min_tips=config.ENCOUNTER_MIN_TIPS, suffix="_rhimg")),
+            "K2_image": med(good_tips.K2), "wave_width_image": med(FWHM_BELL / good_tips.lam_tip),
+            "n_tip_rings_image": len(good_tips),
+            "rh_image_per_runner_tip": rh / run if run > 0 else np.nan}
 
 
 def wave_outputs(raw, hour):

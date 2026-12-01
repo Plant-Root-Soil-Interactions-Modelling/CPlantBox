@@ -239,6 +239,9 @@ RING_CENTER = "crossing"    # "crossing": median of the barrier crossings until 
 # warnings (analyze_phase0.py -> results/phase0_warnings.txt, calibration/report.txt)
 WARN_MIN_CROSSINGS = 5          # fewer barrier crossings until t* (median over runs): the crossing point is uncertain
 WARN_MAX_OUTSIDE_RINGS = 0.10   # larger share of the growing tips beyond RING_RADIUS at the end: the rings miss the front
+# growing tips classified as in the experiment (Oyarte Galvez et al. 2025, Methods): RH tip if its final position is more than this
+# from its initial position, else BAS [cm]; separate comparison outputs (*_image), the wave targets stay by sub type
+RH_TIP_DISPLACEMENT = 0.25
 HYPHAE_LAYER = 0.02         # hyphae grow on the cellophane, thin layer on top [cm]; nominal of the factor hyphae_layer
 ROOT_DAYS = 5               # root phase [d]: assumption without source (the roots should grow a bit before the hyphae), see INOCULUM_FACTORS
 # dt = 1 h (image interval of the experiment) is part of the model definition: the parameters hold for dt = 1 h.

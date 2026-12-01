@@ -448,6 +448,12 @@ unabhängigen Seeds; `phase0_crn.csv` gibt sd(Differenz, gleiche Seeds) / sd(Dif
   (Mittel Luftlinie / Weg über die Paare mit Weg im Netz, dieselben Paare in DT und MST) über höchstens 300
   zufällige Knoten aus Spitzen, BAS-Ansätzen und Wurzelknoten; **zur Validierung zurückgehalten** (`config.VALIDATION_OUTPUTS`:
   Ê_g 0.33/0.44/0.53, Ĉ ≈ 0.1).
+- **F7 Spitzenklassifizierung wie im Experiment:** zusätzlich zur Einteilung nach Subtyp (Wellenziele) eine nach der
+  Verschiebung (Methods: RH-Spitze, wenn die Endposition > 2,5 mm von der Startposition liegt, sonst BAS;
+  `config.RH_TIP_DISPLACEMENT`, `AMFDensities.imageTipClassifier`, Endposition = Simulationsende) → `*_rhimg` in raw.npz,
+  Vergleichsgrößen `alpha_image`, `beta_image`, `K2_image`, `wave_width_image`, `tip_share_bas_image` (keine Ziele).
+  Test (nominal, 40 h): 77 % der Runner-Spitzen sind auch RH nach Bild; β halbiert sich (0,053 → 0,024 h⁻¹), weil junge
+  Seitenäste kurz vor dem Ende die 2,5 mm nicht schaffen (Randeffekt, im Experiment genauso), α 86 → 66 µm/h, K2 0,020 → 0,015 mm⁻².
 - **F6 Wellendauer:** Ringgeometrie angepasst (siehe Ringe); als Ziel erst nach Phase 0.
 
 ---

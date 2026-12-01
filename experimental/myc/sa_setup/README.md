@@ -304,7 +304,13 @@ from the barrier), at the end of the simulation (`AMFNetwork.relativeRootEfficie
 (shortest path in the network), E = mean(straight line / path); DT to the same root node, MST to its own nearest one;
 tips without a path to any root node are left out (otherwise a network of separate colonies, early after t*, falls
 below the MST). Ê_g likewise over the pairs with a path in the network. Diagnostics `root_eff_T_connected`,
-`root_eff_n_components`; the former all-pairs definition: `method="all_pairs"`. As in the experiment, a planar graph seen from above is evaluated
+`root_eff_n_components`; the former all-pairs definition: `method="all_pairs"`.
+Growing tips are classified twice, as the lengths: by sub type (runner / BAS, used by the wave targets) and as the
+experiment does it (Methods: RH tip if its final position is more than 2.5 mm from its initial position, else BAS;
+`config.RH_TIP_DISPLACEMENT`, `AMFDensities.imageTipClassifier`, final position = end of the simulation). The second gives
+`active_tips_rhimg`, `ana_new_rhimg`, `branch_new_rhimg` in `raw.npz` and the comparison outputs `alpha_image`,
+`beta_image`, `K2_image`, `wave_width_image`, `rh_image_per_runner_tip`, `tip_share_bas_image` (no SA outputs, no targets).
+Short runner laterals that fuse or stop early and tips born shortly before the end count as BAS there. As in the experiment, a planar graph seen from above is evaluated
 (`AMFNetwork.getPlanarNetwork`): all hyphal segments on the fungal side projected onto the x-y plane, every
 crossing of two segments becomes a node (degree 4 in the image skeleton).
 Because 7 targets do not determine 18 parameters uniquely, every parameter has a **prior**, an
