@@ -213,7 +213,7 @@ NAN_PENALTY = 10.             # F_i for undefined outputs (fit failed), so that 
 # the result does not depend on where the search entered the tolerance region and the ±1σ in report.txt refer to the minimum
 STOP_AT_TOLERANCE = True
 N_BOOT = 200
-CAL_DIR = config.ROOT / "calibration"
+CAL_DIR = config.CAL_DIR
 # Version of the raw data (raw.npz) in the key of the runs: increase when model_hook stores new quantities that the
 # targets need; old runs are then not reused. 2: branch_new_runner, 3: bas_image_share (BAS share of the image graph),
 # 4: t* from the runner length only (as L_RH = 10^2 mm in Oyarte Galvez et al. 2025), 5: image graph at IMAGE_HOURS, tip speeds,
@@ -665,7 +665,7 @@ if __name__ == "__main__":
     if not a.check:
         if not determined and not a.allow_underdetermined:
             raise SystemExit(1)
-        CAL_DIR.mkdir(exist_ok=True)
+        CAL_DIR.mkdir(parents=True, exist_ok=True)
         with Pool(a.procs) as pool:
             r = Residual(pool, N_SEEDS, HOURS)
             def on_term(*_):   # SLURM sends SIGTERM at the time limit

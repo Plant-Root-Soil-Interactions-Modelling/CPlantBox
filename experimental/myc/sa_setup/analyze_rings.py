@@ -66,7 +66,7 @@ def main():
     design_path = sys.argv[1] if len(sys.argv) > 1 else str(config.RESULTS_DIR / "design_phase0.csv")
     group = sys.argv[2] if len(sys.argv) > 2 else "noise"
     hour = float(sys.argv[3]) if len(sys.argv) > 3 else max(config.SNAPSHOT_HOURS)
-    design = pd.read_csv(design_path)
+    design = pd.read_csv(config.out_path(design_path))
     if "group" in design:
         design = design[design.group == group]
     raws = []

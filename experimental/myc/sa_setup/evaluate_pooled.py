@@ -32,7 +32,7 @@ def point_outputs(preps, rng):
 
 
 def main(design_path):
-    design = pd.read_csv(design_path)
+    design = pd.read_csv(config.out_path(design_path))
     tag = Path(design_path).stem.replace("design_", "")
     hour = max(config.SNAPSHOT_HOURS)
     rng = np.random.default_rng(config.BASE_SEED)

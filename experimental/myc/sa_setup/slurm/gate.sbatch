@@ -63,7 +63,8 @@ export MPLBACKEND=Agg
 LONGFLAG=""; [[ -z "${LONG_STAGE:-}" ]] && LONGFLAG="--no-long"
 (cd "$SA_DIR" && python3 phase0_gate.py $LONGFLAG)
 RC=$?
-REPORT="${SA_RESULTS_DIR:-$SA_DIR/results}/gate_report.txt"   # SA_RESULTS_DIR as in config.py (tests)
+SA_OUT="${SA_OUT:-$HOME/sa_output}"   # as config.OUT_DIR
+REPORT="${SA_RESULTS_DIR:-$SA_OUT/results}/gate_report.txt"   # SA_RESULTS_DIR as in config.py (tests)
 [[ -s "$REPORT" ]] || { REPORT="$(mktemp)"; echo "phase0_gate.py failed (exit $RC), see slurmOut/sa_gate-$SLURM_JOB_ID.out" > "$REPORT"; RC=2; }
 
 if [[ $RC -eq 0 ]]; then
@@ -74,7 +75,7 @@ if [[ $RC -eq 0 ]]; then
     fi
     if [[ "${GO_CAL:-0}" == 1 ]]; then
         C=$(sbatch --parsable "$JOBS/calibrate.sbatch" ${CAL_ARGS:-})
-        STARTED+="Calibration: job $C ($SA_DIR/calibration/report.txt). "
+        STARTED+="Calibration: job $C ($SA_OUT/calibration/report.txt). "
     fi
     echo "$STARTED"
     BODY="$(mktemp)"; { echo "Started: ${STARTED:-nothing (--no-morris --no-calibration)}"; echo; cat "$REPORT"; } > "$BODY"

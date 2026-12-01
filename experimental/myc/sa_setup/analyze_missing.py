@@ -24,7 +24,7 @@ OK = "ok"
 
 
 def load_status(folder):
-    path = config.ROOT / folder / "status_morris.csv"
+    path = config.out_path(folder) / "status_morris.csv"
     if not path.exists():
         print(f"(no {path})")
         return None

@@ -183,8 +183,8 @@ def main():
               "relation_by_subtype": dict(sorted(by_subtype.items()))}
     print(result, flush=True)  # print raw first so that nothing is lost
 
-    out = config.ROOT / "test_ana"
-    out.mkdir(exist_ok=True)
+    out = config.OUT_DIR / "test_ana"
+    out.mkdir(parents=True, exist_ok=True)
     stem = f"L{args.L:g}_seed{args.seed}"
     if records:
         with open(out / f"{stem}_fusions.csv", "w", newline="") as f:

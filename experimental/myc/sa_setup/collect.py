@@ -14,7 +14,7 @@ import config
 
 
 def collect(design_path):
-    design = pd.read_csv(design_path)
+    design = pd.read_csv(config.out_path(design_path))
     tag = Path(design_path).stem.replace("design_", "")
     frames, status = [], []
     for rid in design["run_id"]:

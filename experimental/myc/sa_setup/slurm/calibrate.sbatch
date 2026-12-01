@@ -5,7 +5,7 @@
 #   sbatch calibrate.sbatch
 #   sbatch calibrate.sbatch --seeds 16 --max-nfev 10
 # Aborted (timeout)? Just resubmit: finished runs are reused.
-# Output: slurmOut/sa_cal-<job>.out, results in sa_setup/calibration/
+# Output: slurmOut/sa_cal-<job>.out, results in ~/sa_output/calibration/ (SA_OUT)
 #
 #SBATCH --job-name=sa_cal
 #SBATCH --ntasks=1

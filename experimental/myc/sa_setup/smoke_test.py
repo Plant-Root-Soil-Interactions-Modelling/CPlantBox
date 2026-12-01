@@ -125,7 +125,7 @@ def summary(gate=False, quick=False):
         print("no smoke runs yet" + ("\nGATE FAILED: no smoke runs (aborted?) -> slurmOut/sa_smoke-*.out" if gate else ""))
         return 1 if gate else 0
     df = pd.DataFrame(rows)
-    config.RESULTS_DIR.mkdir(exist_ok=True)
+    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     df.to_csv(config.RESULTS_DIR / "smoke_report.csv", index=False)
     cols = [c for c in ["run_id", "sim_status", "wait_days", "hours_after_tstar", "sim_h", "peak_mem_gb", "root_eff_E_rel",
                         "nan_outputs", "problems", "warnings"] if c in df]

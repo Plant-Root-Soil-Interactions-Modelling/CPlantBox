@@ -21,9 +21,19 @@ ROOT = Path(__file__).resolve().parent
 MYC_DIR = ROOT.parent                              # experimental/myc (AMF*.py)
 CPLANTBOX_DIR = ROOT.parents[2]                    # for `import plantbox`
 TEMPLATE_XML = MYC_DIR / "tomatoparameters" / "TwoHyphaePlusBAS.xml"   # nominal model
-# SA_RUNS_DIR / SA_RESULTS_DIR: other folders, e.g. for tests of the chain without touching the real results
-RUNS_DIR = Path(os.environ.get("SA_RUNS_DIR", ROOT / "runs"))          # one folder per run with XML, raw output, meta.json
-RESULTS_DIR = Path(os.environ.get("SA_RESULTS_DIR", ROOT / "results"))  # designs, output tables, analyses, plots
+# All outputs go to OUT_DIR outside the repository (SA_OUT, default ~/sa_output): runs/, results/, calibration/.
+# SA_RUNS_DIR / SA_RESULTS_DIR / SA_CAL_DIR: single folders elsewhere, e.g. for tests of the chain without touching the
+# real results
+OUT_DIR = Path(os.environ.get("SA_OUT", Path.home() / "sa_output")).expanduser()
+RUNS_DIR = Path(os.environ.get("SA_RUNS_DIR", OUT_DIR / "runs"))          # one folder per run with XML, raw output, meta.json
+RESULTS_DIR = Path(os.environ.get("SA_RESULTS_DIR", OUT_DIR / "results"))  # designs, output tables, analyses, plots
+CAL_DIR = Path(os.environ.get("SA_CAL_DIR", OUT_DIR / "calibration"))     # calibration: evals, report, runs, best_params.xml
+
+
+def out_path(p):
+    """Path given on the command line (e.g. results/design_morris.csv): relative paths are relative to OUT_DIR."""
+    p = Path(p).expanduser()
+    return p if p.is_absolute() else OUT_DIR / p
 
 # --------------------------------------------------------------------------
 # Handling of `dev`

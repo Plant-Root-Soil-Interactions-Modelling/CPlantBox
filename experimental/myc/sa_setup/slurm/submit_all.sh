@@ -22,7 +22,8 @@
 #   --no-sa            only smoke test and calibration (no Phase 0 and gate, calibration right after the smoke gate)
 #   --cal-args "..."   arguments for calibrate.py, e.g. --cal-args "--seeds 8 --max-nfev 10"
 #   --mail ADDRESS     e-mail for the Phase 0 gate (or the environment variable SA_MAIL; without: no e-mail)
-# Environment: SA_DIR (default ~/CPlantBox/experimental/myc/sa_setup), MAXPAR (concurrent SA runs, 100),
+# Environment: SA_DIR (default ~/CPlantBox/experimental/myc/sa_setup), SA_OUT (outputs: runs/, results/,
+#              calibration/; default ~/sa_output), MAXPAR (concurrent SA runs, 100),
 #              SIMTIME_LONG (time limit of the long runs over LONG_HOURS = 150 h, 16:00:00), SA_MAIL
 #
 # Output in ./slurmOut, overview: squeue -u $USER. Just resubmit anything aborted: finished runs
@@ -31,6 +32,7 @@
 set -euo pipefail
 JOBS="$(cd "$(dirname "$0")" && pwd)"
 export SA_DIR="${SA_DIR:-$HOME/CPlantBox/experimental/myc/sa_setup}"
+export SA_OUT="${SA_OUT:-$HOME/sa_output}"   # runs/, results/, calibration/ (config.OUT_DIR)
 
 SMOKE=1; QUICK=""; MORRIS=1; LONG=1; CAL=1; SA=1; CAL_ARGS=""
 while [[ $# -gt 0 ]]; do
@@ -43,7 +45,7 @@ while [[ $# -gt 0 ]]; do
         --no-sa)          SA=0 ;;
         --cal-args)       CAL_ARGS="$2"; shift ;;
         --mail)           export SA_MAIL="$2"; shift ;;
-        -h|--help)        sed -n '2,31p' "$0"; exit 0 ;;
+        -h|--help)        sed -n '2,30p' "$0"; exit 0 ;;
         *) echo "unknown option $1 (--help)" >&2; exit 1 ;;
     esac
     shift
@@ -51,7 +53,7 @@ done
 
 [[ -d "$SA_DIR" ]] || { echo "SA_DIR $SA_DIR missing" >&2; exit 1; }
 mkdir -p slurmOut slurmErr
-echo "sa_setup: $SA_DIR, sbatch files: $JOBS, output: $PWD/slurmOut"
+echo "sa_setup: $SA_DIR, results: $SA_OUT, sbatch files: $JOBS, job output: $PWD/slurmOut"
 echo "Commit: $(git -C "$SA_DIR" log -1 --format='%h %s' 2>/dev/null || echo '?')"
 
 AFTER=()   # dependency of all following jobs
@@ -76,21 +78,21 @@ if [[ $SA == 1 ]]; then
         "$JOBS/gate.sbatch")
     echo "3. Phase 0 gate: job $G (waits for the collection$([[ -n $L ]] && echo ' of Phase 0 and long test'))"
     echo "   GO -> $([[ $MORRIS == 1 ]] && echo 'Morris ')$([[ $CAL == 1 ]] && echo 'calibration')  STOP -> nothing;" \
-         "e-mail: ${SA_MAIL:-none (--mail or SA_MAIL not set)}; report: $SA_DIR/results/gate_report.txt"
+         "e-mail: ${SA_MAIL:-none (--mail or SA_MAIL not set)}; report: $SA_OUT/results/gate_report.txt"
 elif [[ $CAL == 1 ]]; then
     C=$(sbatch --parsable "${AFTER[@]}" "$JOBS/calibrate.sbatch" $CAL_ARGS)
-    echo "2. Calibration (without Phase 0 gate): job $C  ->  $SA_DIR/calibration/report.txt"
+    echo "2. Calibration (without Phase 0 gate): job $C  ->  $SA_OUT/calibration/report.txt"
 fi
 
 cat <<EOF
 
 Where to look:
   Smoke gate:     slurmOut/sa_run-*.out          (OK / PROBLEMS per point)
-  Phase 0 gate:   $SA_DIR/results/gate_report.txt, slurmOut/sa_gate-*.out
-  Calibration:    $SA_DIR/calibration/report.txt
-  Phase 0:        slurmOut/sa_collect-*.out, $SA_DIR/results/phase0_*.csv
-  Morris:         $SA_DIR/results/morris_indices.csv, results/plots/
-  Overview:       squeue -u \$USER (running/pending), $SA_DIR/results/status_*.csv (missing = aborted)
+  Phase 0 gate:   $SA_OUT/results/gate_report.txt, slurmOut/sa_gate-*.out
+  Calibration:    $SA_OUT/calibration/report.txt
+  Phase 0:        slurmOut/sa_collect-*.out, $SA_OUT/results/phase0_*.csv
+  Morris:         $SA_OUT/results/morris_indices.csv, results/plots/
+  Overview:       squeue -u \$USER (running/pending), $SA_OUT/results/status_*.csv (missing = aborted)
   Aborts:         grep -h -i -E 'TIME LIMIT|oom' slurmErr/*.err | sort | uniq -c
 If jobs hang with reason 'DependencyNeverSatisfied', a stage before them failed.
 EOF

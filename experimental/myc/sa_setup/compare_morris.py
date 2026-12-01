@@ -34,7 +34,7 @@ OLD_C, NEW_C = "#8a8a85", "#2a78d6"
 
 
 def load(folder):
-    d = config.ROOT / folder
+    d = config.out_path(folder)
     ind = pd.read_csv(d / "morris_indices.csv")
     ind = ind[ind.region == "all"]
     out = pd.read_csv(d / "outputs_morris.csv")
@@ -117,8 +117,8 @@ def main():
     cmp["noise_old"] = cmp["noise_old"].astype(bool)
     cmp["noise_new"] = cmp["noise_new"].astype(bool)
     cmp["rel_diff"] = cmp["rel_new"] - cmp["rel_old"]
-    res = config.ROOT / new_f
-    (res / "plots").mkdir(exist_ok=True)
+    res = config.out_path(new_f)
+    (res / "plots").mkdir(parents=True, exist_ok=True)
     cmp.to_csv(res / "compare_morris.csv", index=False)
 
     pd.set_option("display.width", 200)

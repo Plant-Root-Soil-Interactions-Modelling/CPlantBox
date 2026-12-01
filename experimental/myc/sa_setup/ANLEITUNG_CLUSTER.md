@@ -15,7 +15,8 @@ In beiden Fällen kommt eine E-Mail mit dem Bericht (siehe Abschnitt 1a). Die Au
 bleibt Handarbeit; mit ihr kann die Kalibrierung danach noch einmal laufen.
 
 Alle Befehle aus dem **Home-Verzeichnis** (`cd ~`). Ausgaben der Jobs landen in `~/slurmOut`, Fehler in `~/slurmErr`,
-Ergebnisse in `~/CPlantBox/experimental/myc/sa_setup/results/` bzw. `.../calibration/`. Python nie auf dem Login-Knoten
+Ergebnisse außerhalb des Repos in `~/sa_output/`: `runs/`, `results/` und `calibration/` (anderer Ort: Umgebungsvariable
+`SA_OUT`). Pfade wie `results/design_morris.csv` beziehen sich darauf. Python nie auf dem Login-Knoten
 starten, sondern über `sa_run.sbatch`.
 
 Abkürzung für diese Anleitung:

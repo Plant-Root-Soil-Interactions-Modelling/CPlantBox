@@ -11,19 +11,22 @@
 #
 # Catch up on aborted runs by simply resubmitting: finished ones are skipped.
 # sa_setup is in ~/CPlantBox/experimental/myc/sa_setup by default, otherwise prefix SA_DIR=...
+# Outputs (runs/, results/, calibration/) are in ~/sa_output by default, otherwise prefix SA_OUT=...;
+# the design path is relative to it.
 
 set -euo pipefail
 JOBS="$(cd "$(dirname "$0")" && pwd)"   # sim.sbatch, eval.sbatch, collect.sbatch are here
 export SA_DIR="${SA_DIR:-$HOME/CPlantBox/experimental/myc/sa_setup}"
+export SA_OUT="${SA_OUT:-$HOME/sa_output}"
 DESIGN="$1"; MODE="${2:-}"
 MAXPAR="${MAXPAR:-100}"            # max. concurrently running tasks (in total)
 CHUNK="${CHUNK:-1000}"             # max. tasks per array: SLURM limits array indices (MaxArraySize, often 1001)
 
-N=$(( $(wc -l < "$SA_DIR/$DESIGN") - 1 ))
+N=$(( $(wc -l < "$SA_OUT/$DESIGN") - 1 ))
 NCH=$(( (N + CHUNK - 1) / CHUNK ))
 PAR=$(( (MAXPAR + NCH - 1) / NCH ))   # per sub-array, so that at most ~MAXPAR run in total
 mkdir -p slurmOut slurmErr         # job output in the directory submitted from
-echo "Design: $SA_DIR/$DESIGN  ($N runs, $NCH sub-array(s))"
+echo "Design: $SA_OUT/$DESIGN  ($N runs, $NCH sub-array(s))"
 
 # submits $1 (sbatch file) in sub-arrays, row = OFFSET + array index; prints the job IDs as a:b:c
 submit_arrays() {
@@ -51,4 +54,4 @@ echo "Evaluation: job(s) $EVAL"
 COL=$(sbatch --parsable --dependency=afterany:$EVAL --export=ALL,DESIGN="$DESIGN" "$JOBS/collect.sbatch")
 echo "Collect + analysis: job $COL  ->  slurmOut/sa_collect-$COL.out"
 [[ -n "${ID_FILE:-}" ]] && echo "$COL" > "$ID_FILE"   # for submit_all.sh: the next stage depends on the collect job
-echo "Status:     squeue -u \$USER   |   afterwards: $SA_DIR/results/ (status_*.csv, analyses, plots/)"
+echo "Status:     squeue -u \$USER   |   afterwards: $SA_OUT/results/ (status_*.csv, analyses, plots/)"

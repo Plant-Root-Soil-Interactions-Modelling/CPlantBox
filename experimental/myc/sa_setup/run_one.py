@@ -75,7 +75,7 @@ def parse_rows(spec):
 
 
 if __name__ == "__main__":
-    design = pd.read_csv(sys.argv[1])
+    design = pd.read_csv(config.out_path(sys.argv[1]))
     for i in parse_rows(sys.argv[2]):
         if i < len(design):
             run_row(design.iloc[i])

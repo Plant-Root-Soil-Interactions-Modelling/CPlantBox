@@ -326,7 +326,7 @@ def evaluate_run(run_id, force=False):
 
 
 if __name__ == "__main__":
-    design = pd.read_csv(sys.argv[1])
+    design = pd.read_csv(config.out_path(sys.argv[1]))
     force = "--force" in sys.argv
     for i in parse_rows(sys.argv[2]):
         if i < len(design):

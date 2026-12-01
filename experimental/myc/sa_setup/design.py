@@ -172,5 +172,5 @@ def inoculum_morris():
 
 
 if __name__ == "__main__":
-    config.RESULTS_DIR.mkdir(exist_ok=True)
+    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     {"phase0": phase0, "long": long_test, "morris": phase1_morris, "inoculum": inoculum_morris}[sys.argv[1]]()

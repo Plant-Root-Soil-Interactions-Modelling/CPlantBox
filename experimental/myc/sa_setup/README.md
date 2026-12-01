@@ -37,8 +37,13 @@ The order is set with SLURM dependencies:
      `ANLEITUNG_CLUSTER.md`, section 1a).
 
 The designs are each created by a small job (`stage.sbatch`), which then submits the runs (needs `sbatch` from within
-jobs). Nothing has to be copied, the sbatch files come directly from the repo. For tests of the chain, `SA_RESULTS_DIR`
-and `SA_RUNS_DIR` redirect results and runs (`config.py`).
+jobs). Nothing has to be copied, the sbatch files come directly from the repo.
+
+**Outputs are outside the repository**, in `~/sa_output/` (`config.OUT_DIR`, environment variable `SA_OUT`):
+`runs/` (one folder per run), `results/` (designs, output tables, analyses, `plots/`), `calibration/` (evals, report,
+runs, `best_params.xml`). All paths `results/...`, `runs/...`, `calibration/...` in this README are relative to it,
+including the design paths given on the command line (`results/design_morris.csv` = `~/sa_output/results/design_morris.csv`).
+For tests of the chain, `SA_OUT` (or single folders: `SA_RESULTS_DIR`, `SA_RUNS_DIR`, `SA_CAL_DIR`) redirects them.
 
 ## Workflow (individual steps)
 
@@ -66,7 +71,7 @@ bash submit_smoke.sh                         # or: bash submit_smoke.sh --quick 
 
 # ---- Phase 0: noise, dx (0.01/0.005), dt, layer, anaMinDist, CRN, sample of the factor space (210 runs) ----
 sbatch sa_run.sbatch design.py phase0        # wait until the job has finished
-bash submit_sa.sh results/design_phase0.csv  # design path relative to sa_setup
+bash submit_sa.sh results/design_phase0.csv  # design path relative to ~/sa_output (SA_OUT)
 # collection and analyze_phase0.py run automatically at the end: slurmOut/sa_collect-<job>.out
 
 # ---- test: nominal point over 150 h (LONG_HOURS), roots turned off at t* and roots growing on (10 seeds each) ----
@@ -80,7 +85,7 @@ SIMTIME=16:00:00 bash submit_sa.sh results/design_long.csv   # roots on is proba
 # ---- Phase 1: Morris (r × (k+1) × R runs) ----
 sbatch sa_run.sbatch design.py morris        # wait until the job has finished
 bash submit_sa.sh results/design_morris.csv
-# analyze_morris.py runs automatically at the end, plots in sa_setup/results/plots/
+# analyze_morris.py runs automatically at the end, plots in ~/sa_output/results/plots/
 
 # ---- inoculum Morris: root phase, root architecture, placement (r × 6 × R runs, hyphal parameters nominal) ----
 sbatch sa_run.sbatch design.py inoculum      # wait until the job has finished
