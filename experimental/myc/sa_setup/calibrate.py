@@ -218,8 +218,9 @@ CAL_DIR = config.CAL_DIR
 # targets need; old runs are then not reused. 2: branch_new_runner, 3: bas_image_share (BAS share of the image graph),
 # 4: t* from the runner length only (as L_RH = 10^2 mm in Oyarte Galvez et al. 2025), 5: image graph at IMAGE_HOURS, tip speeds,
 # 6: rings around the barrier crossing point up to RING_RADIUS, 7: hyphal layer 0.02 cm (HYPHAE_LAYER is not in the key,
-# the runs with 0.1 cm must not be reused)
-RAW_VERSION = 7
+# the runs with 0.1 cm must not be reused), 8: root / global efficiency as the code of Oyarte Galvez et al. 2025 (nearest root
+# node per tip, nodes and pairs without a path left out; AMFNetwork.relativeRootEfficiency method "nearest")
+RAW_VERSION = 8
 
 
 # --------------------------------------------------------------------------

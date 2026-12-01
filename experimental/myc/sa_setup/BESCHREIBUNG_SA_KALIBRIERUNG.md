@@ -52,7 +52,7 @@ Methodenteil schreiben lässt. Die technische Bedienung steht in `README.md` (en
   `results/between_cv.json` (robust, 1.4826 · MAD / |Median|), `calibrate.py` liest sie. Werte plausibel? Bei Bedarf von
   Hand in `calibrate.TARGETS` überschreiben.
 - [ ] Phase-0-Gate (`results/gate_report.txt`, E-Mail): GO → Morris und Kalibrierung laufen schon. WARN-Zeilen lesen.
-- [ ] Netzgrößen plausibel? Ê_r (`root_efficiency_rel`), Ê_g (`global_efficiency_rel`) zwischen 0 und 1, Ĉ (`cost_rel`) > 0. Sonst ist das Netz auf der Pilzseite nicht zusammenhängend → nur die größte Komponente auswerten.
+- [ ] Netzgrößen plausibel? Ê_r (`root_efficiency_rel`), Ê_g (`global_efficiency_rel`) zwischen 0 und 1, Ĉ (`cost_rel`) > 0. Spitzen ohne Weg zu einem Wurzelknoten fallen raus (`root_eff_T_connected` in raw.npz zeigt den Anteil mit Weg).
 - [ ] BAS-Anteil: Vergleich Subtyp vs. Bildkriterien (`phase0_bas_share.csv`).
 - [ ] Spitzengeschwindigkeit an der Front: verrauscht? Dann `SPEED_FROM` erhöhen.
 - [ ] Verzweigungswinkel und Persistenzlänge nominal vs. Experiment (Modell vorab: 52°/57° statt 73°/80°, 4.7 cm statt ≥ 10 cm).
@@ -433,13 +433,19 @@ unabhängigen Seeds; `phase0_crn.csv` gibt sd(Differenz, gleiche Seeds) / sd(Dif
 - **F1/F2 Zeitverläufe und Anastomosen:** Bildgraph zu früheren Zeiten aus der fertigen Pflanze (`t_max` in
   `getPlanarNetwork`, `basShareImage`, `getTerminalRootNodes`, `relativeRootEfficiency`), berechnet bei 20, 40, 60 h
   (`IMAGE_HOURS`) → Ziele in C16.
+  Definition von Ê_r wie im Auswertungscode von Oyarte Galvez et al. 2025 (ab RAW_VERSION 8): pro Spitze nur der nächste
+  Wurzelknoten (kürzester Weg im Netz), E = Mittel(Luftlinie / Weg); DT zum selben Wurzelknoten, MST zu seinem eigenen
+  nächsten; Spitzen ohne Weg zu einem Wurzelknoten fallen raus. Vorher: Summe über alle Spitze-Wurzel-Paare, unverbundene
+  Paare mit 0 → bei dx 0.01 lagen frühe, in getrennte Fächer zerfallene Netze unter dem MST (Phase-0-Gate 2026-11: dx-STOP
+  bei 20 h, Ê_r 0.21 bei dx 0.01 gegenüber 0.49 bei dx 0.005).
 - **F3 Spitzengeschwindigkeit an der Front:** `model_hook.tip_speed_diagnostics` – pro Stunde und wachsender Runner-Spitze
   gewachsene Bogenlänge / Zeit (exakte Knotenzeiten); Front = äußerste 10 % (Abstand vom Eintrittspunkt); Mittel ab 10 h.
   Am echten Modell Mittel aller Spitzen 245 µm/h (passt zu v = 240).
 - **F4 Winkel und Persistenzlänge:** `branching_angle_diagnostics` (Winkel zwischen Anfangsrichtung des Kindes über 200 µm und
   Tangente der Elternhyphe über ±100 µm, projiziert, getrennt RH/BAS) und `persistence_diagnostics` (⟨cos Δθ(ΔL)⟩ bis 1 cm,
   Fit exp(−ΔL/ℓ_p), Median über die Runner).
-- **F5 Ê_g und Ĉ:** `relativeRootEfficiency(global_eff=True)`, Normierung (X − X_MST)/(X_DT − X_MST), Ê_g über höchstens 300
+- **F5 Ê_g und Ĉ:** `relativeRootEfficiency(global_eff=True)`, Normierung (X − X_MST)/(X_DT − X_MST), Ê_g wie ihr Code
+  (Mittel Luftlinie / Weg über die Paare mit Weg im Netz, dieselben Paare in DT und MST) über höchstens 300
   zufällige Knoten aus Spitzen, BAS-Ansätzen und Wurzelknoten; **zur Validierung zurückgehalten** (`config.VALIDATION_OUTPUTS`:
   Ê_g 0.33/0.44/0.53, Ĉ ≈ 0.1).
 - **F6 Wellendauer:** Ringgeometrie angepasst (siehe Ringe); als Ziel erst nach Phase 0.

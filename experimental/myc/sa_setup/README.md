@@ -300,7 +300,11 @@ and width × length < 9000 µm², `AMFNetwork.basShareImage`), K2 0.15 mm⁻² (
 wave speed 280 µm/h (all Oyarte Galvez et al. 2025) and relative root efficiency
 ≈ 0.5: (E_r − E_r,MST)/(E_r,DT − E_r,MST) between tips/BAS attachment sites and root nodes (≤ 5 mm
 from the barrier), at the end of the simulation (`AMFNetwork.relativeRootEfficiency`, can be switched off via
-`config.ROOT_EFFICIENCY`). As in the experiment, a planar graph seen from above is evaluated
+`config.ROOT_EFFICIENCY`). As in the analysis code of Oyarte Galvez et al. 2025: per tip only the nearest root node
+(shortest path in the network), E = mean(straight line / path); DT to the same root node, MST to its own nearest one;
+tips without a path to any root node are left out (otherwise a network of separate colonies, early after t*, falls
+below the MST). Ê_g likewise over the pairs with a path in the network. Diagnostics `root_eff_T_connected`,
+`root_eff_n_components`; the former all-pairs definition: `method="all_pairs"`. As in the experiment, a planar graph seen from above is evaluated
 (`AMFNetwork.getPlanarNetwork`): all hyphal segments on the fungal side projected onto the x-y plane, every
 crossing of two segments becomes a node (degree 4 in the image skeleton).
 Because 7 targets do not determine 18 parameters uniquely, every parameter has a **prior**, an

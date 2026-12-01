@@ -243,7 +243,7 @@ def getSourcesTargets(G, barrier_thickness, tol = 1.e-5):
 def weightedEfficiencySubset(G, sources, targets = None, dim = 3):
     # efficiency of Latora & Marchiori (2001) only for the pairs (source, target), or for all pairs within sources if targets is None:
     # sum of 1/(shortest path length) normalised by sum of 1/(straight line distance), unconnected pairs contribute 0
-    
+
     weight = lengthWeight(dim)
     sources = list(sources)
     if targets is None:
@@ -259,6 +259,74 @@ def weightedEfficiencySubset(G, sources, targets = None, dim = 3):
         dist = nx.single_source_dijkstra_path_length(G, s, weight = weight)
         inv_path += sum(1. / dist[t] for t in targets if t != s and t in dist and dist[t] > 0)
     return float(inv_path / inv_eucl)
+
+def nearestSource(G, sources, weight):
+    # multi-source Dijkstra: for every node reachable from sources the path length to the nearest source and which source it is
+    # ({node: length}, {node: source}); works for Graph and MultiGraph (parallel edges: the shortest counts)
+    import heapq
+    dist, origin = {}, {}
+    heap = [(0., i, s, s) for i, s in enumerate(sources)]   # (length, tie breaker, node, source)
+    heapq.heapify(heap)
+    k = len(heap)
+    multi = G.is_multigraph()
+    while heap:
+        d, _, n, o = heapq.heappop(heap)
+        if n in dist:
+            continue
+        dist[n], origin[n] = d, o
+        for nb, ed in G[n].items():
+            if nb in dist:
+                continue
+            w = min(e[weight] for e in ed.values()) if multi else ed[weight]
+            heapq.heappush(heap, (d + w, k, nb, o))
+            k += 1
+    return dist, origin
+
+def rootEfficiencyNearest(S, D, M, T, R, dim = 2):
+    # root efficiency as the code of Oyarte Galvez et al. (2025): per terminal node t only the nearest root node J (shortest path
+    # in the network S); t without a path to any root node is left out (in S, DT and MST). For the used t:
+    #   E_r     = mean(|t - J| / path_S(t, J))
+    #   E_r,DT  = mean(|t - J| / path_DT(t, J))                 (same root node J)
+    #   E_r,MST = mean(|t - J| / min_j path_MST(t, j))          (the MST's own nearest root node, straight line to J as in their code)
+    # (their code also drops pairs with a path < 1 px; here only path 0). Returns (E_r, E_r_DT, E_r_MST, number of t used)
+    w = lengthWeight(dim)
+    dS, oS = nearestSource(S, R, w)
+    dM, _ = nearestSource(M, R, w)
+    pos = {n: np.array(S.nodes[n]["pos"][:dim]) for n in S}
+    eS, eD, eM = [], [], []
+    for t in T:
+        if t not in dS or dS[t] <= 0:
+            continue
+        J = oS[t]
+        e = float(np.linalg.norm(pos[t] - pos[J]))
+        dD = nx.bidirectional_dijkstra(D, t, J, weight = w)[0]
+        eS.append(e / dS[t])
+        eD.append(e / dD if dD > 0 else np.nan)
+        eM.append(e / dM[t] if dM.get(t, 0) > 0 else np.nan)
+    if not eS:
+        return np.nan, np.nan, np.nan, 0
+    return float(np.mean(eS)), float(np.nanmean(eD)), float(np.nanmean(eM)), len(eS)
+
+def globalEfficiencyConnected(S, D, M, nodes, dim = 2):
+    # global efficiency as the code of Oyarte Galvez et al. (2025): mean of |s - t| / path(s, t) over the pairs of nodes that have a
+    # path in the network S; the same pairs in DT and MST. Returns (E_g, E_g_DT, E_g_MST, number of pairs)
+    w = lengthWeight(dim)
+    pos = {n: np.array(S.nodes[n]["pos"][:dim]) for n in nodes}
+    eS, eD, eM = [], [], []
+    for s in nodes:
+        pS = nx.single_source_dijkstra_path_length(S, s, weight = w)
+        pD = nx.single_source_dijkstra_path_length(D, s, weight = w)
+        pM = nx.single_source_dijkstra_path_length(M, s, weight = w)
+        for t in nodes:
+            if t == s or t not in pS or pS[t] <= 0:
+                continue
+            e = float(np.linalg.norm(pos[s] - pos[t]))
+            eS.append(e / pS[t])
+            eD.append(e / pD[t] if pD[t] > 0 else np.nan)
+            eM.append(e / pM[t] if pM[t] > 0 else np.nan)
+    if not eS:
+        return np.nan, np.nan, np.nan, 0
+    return float(np.mean(eS)), float(np.nanmean(eD)), float(np.nanmean(eM)), len(eS)
 
 def getTerminalRootNodes(mycp, S, barrier_thickness, root_dist = 0.5, t_max = None):
     # node sets as in Oyarte Galvez et al. (2025), both restricted to the nodes of S (e.g. simplifyGraph(getNetworkX(mycp, small_hyphae_dish))):
@@ -298,7 +366,7 @@ def getEfficiencies(S, T, R, dim = 3):
     return weightedEfficiencySubset(S, list(T) + list(R), None, dim), weightedEfficiencySubset(S, T, R, dim)
 
 def relativeRootEfficiency(mycp, geometry, barrier_thickness, dim = 2, root_dist = 0.5, planar = True, t_max = None,
-                           global_eff = False, max_sources = 300, seed = 0):
+                           global_eff = False, max_sources = 300, seed = 0, method = "nearest"):
     # relative root efficiency as in Oyarte Galvez et al. (2025): E_r of the network between the terminal nodes T and the root nodes R
     # (getTerminalRootNodes), normalised between the minimum spanning tree and the Delaunay triangulation on the same nodes:
     # E_rel = (E_r - E_r,MST) / (E_r,DT - E_r,MST).
@@ -306,10 +374,16 @@ def relativeRootEfficiency(mycp, geometry, barrier_thickness, dim = 2, root_dist
     # crossings are nodes), always 2D; planar = False: 3D graph cropped to geometry (small_hyphae_dish), dim = 2 or 3.
     # Dijkstra runs from the smaller of the two node sets (the efficiency is symmetric). Returns a dict with all four values and the set sizes
     # t_max [d] (planar only): the network as it was at that time
-    # global_eff: additionally, on the same graphs (Oyarte Galvez et al. 2025, Ê_g and Ĉ; the normalisations are assumed,
-    # the paper gives no details): the global efficiency between all pairs of T ∪ R, E_g_rel = (E_g - E_g,MST) / (E_g,DT - E_g,MST),
+    # global_eff: additionally, on the same graphs (Oyarte Galvez et al. 2025, Ê_g and Ĉ; E_g as their code, the normalisation
+    # of Ĉ is assumed): the global efficiency between all pairs of T ∪ R, E_g_rel = (E_g - E_g,MST) / (E_g,DT - E_g,MST),
     # and the cost C_rel = (L - L_MST) / (L_DT - L_MST) with the total length L (x-y in 2D). For E_g at most max_sources nodes
     # of T ∪ R are used (random subset with seed, the same for the network and both references), otherwise it gets slow
+    # method "nearest" (default): as the analysis code of Oyarte Galvez et al. 2025 (rootEfficiencyNearest,
+    # globalEfficiencyConnected): per terminal node only the nearest root node, mean of straight line / path, nodes and pairs
+    # without a path in the network are left out (also in DT and MST). "all_pairs": the former definition (sum over all T-R pairs
+    # of 1/path normalised by the sum of 1/straight line, pairs without a path count 0): a network split into separate colonies
+    # (early after t*, before the fans from different entry points meet) falls below the MST there.
+    # Diagnostics: "T_connected" share of T with a path to a root node, "n_components" of the network
     if planar:
         S, dim = simplifyGraph(getPlanarNetwork(mycp, -barrier_thickness / 2, t_max = t_max)), 2
     else:
@@ -317,16 +391,25 @@ def relativeRootEfficiency(mycp, geometry, barrier_thickness, dim = 2, root_dist
             raise ValueError("relativeRootEfficiency: t_max only for planar = True")
         S = simplifyGraph(getNetworkX(mycp, geometry))
     T, R = getTerminalRootNodes(mycp, S, barrier_thickness, root_dist, t_max = t_max)
-    out = {"n_T": len(T), "n_R": len(R), "E_r": np.nan, "E_r_DT": np.nan, "E_r_MST": np.nan, "E_rel": np.nan}
+    out = {"n_T": len(T), "n_R": len(R), "E_r": np.nan, "E_r_DT": np.nan, "E_r_MST": np.nan, "E_rel": np.nan,
+           "T_connected": np.nan, "n_components": float(nx.number_connected_components(S)) if S.number_of_nodes() else np.nan}
+    if method not in ("nearest", "all_pairs"):
+        raise ValueError(f"relativeRootEfficiency: unknown method {method}")
     if global_eff:
         out.update({k: np.nan for k in ("E_g", "E_g_DT", "E_g_MST", "E_g_rel", "L", "L_DT", "L_MST", "C_rel")})
     if len(T) == 0 or len(R) == 0 or S.number_of_nodes() < dim + 2:
         return out
-    a, b = (T, R) if len(T) <= len(R) else (R, T)
     D, M = getReferenceNetworks(S, dim)
-    out["E_r"] = weightedEfficiencySubset(S, a, b, dim)
-    out["E_r_DT"] = weightedEfficiencySubset(D, a, b, dim)
-    out["E_r_MST"] = weightedEfficiencySubset(M, a, b, dim)
+    if method == "nearest":
+        out["E_r"], out["E_r_DT"], out["E_r_MST"], n_used = rootEfficiencyNearest(S, D, M, T, R, dim)
+        out["T_connected"] = n_used / len(T)
+    else:
+        a, b = (T, R) if len(T) <= len(R) else (R, T)
+        out["E_r"] = weightedEfficiencySubset(S, a, b, dim)
+        out["E_r_DT"] = weightedEfficiencySubset(D, a, b, dim)
+        out["E_r_MST"] = weightedEfficiencySubset(M, a, b, dim)
+        reach = nearestSource(S, R, lengthWeight(dim))[0]
+        out["T_connected"] = sum(t in reach for t in T) / len(T)
     span = out["E_r_DT"] - out["E_r_MST"]
     out["E_rel"] = (out["E_r"] - out["E_r_MST"]) / span if span > 0 else np.nan
     if global_eff:
@@ -334,9 +417,12 @@ def relativeRootEfficiency(mycp, geometry, barrier_thickness, dim = 2, root_dist
         nodes = list(T) + list(R)
         if max_sources is not None and len(nodes) > max_sources:
             nodes = list(np.random.default_rng(seed).choice(np.array(nodes), max_sources, replace = False))
-        out["E_g"] = weightedEfficiencySubset(S, nodes, None, dim)
-        out["E_g_DT"] = weightedEfficiencySubset(D, nodes, None, dim)
-        out["E_g_MST"] = weightedEfficiencySubset(M, nodes, None, dim)
+        if method == "nearest":
+            out["E_g"], out["E_g_DT"], out["E_g_MST"], _ = globalEfficiencyConnected(S, D, M, nodes, dim)
+        else:
+            out["E_g"] = weightedEfficiencySubset(S, nodes, None, dim)
+            out["E_g_DT"] = weightedEfficiencySubset(D, nodes, None, dim)
+            out["E_g_MST"] = weightedEfficiencySubset(M, nodes, None, dim)
         span = out["E_g_DT"] - out["E_g_MST"]
         out["E_g_rel"] = (out["E_g"] - out["E_g_MST"]) / span if span > 0 else np.nan
         out["L"] = float(sum(d[w] for _, _, d in S.edges(data = True)))
