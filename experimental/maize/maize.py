@@ -345,7 +345,7 @@ if __name__ == "__main__":
     anim.avi_name = "maize_"
     for i in range(int(sim_time / dt)):
         plant.simulate(dt)
-        anim.simtime = (i + 1) * dt
+        anim.simtime = plant.getSimTime()
         anim.update()
     anim.run()
     anim.make_video(output_file="maize.mp4", fps=fps, codec="libx264")

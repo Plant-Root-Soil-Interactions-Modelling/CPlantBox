@@ -53,10 +53,21 @@ Root::Root(std::shared_ptr<Organism> plant_, int subType, double delay, std::sha
         auto stem = std::static_pointer_cast<Stem>(parent);
         auto rp = stem->getOrganRandomParameter();
         int num_roots = 1;                                 // per crown root whorl
-        for (int i = 0; i < rp->successorST.size(); i++) { // go through each successor rule
-            if (parent->getApplyHere(i)) {                 // relies on created_linking_node
-                if (rp->successorNo.size() > i) {          // TODO check OT and ST
-                    num_roots = rp->successorNo.at(i);
+        bool foundRule = false;
+        for (int i = 0; i < rp->successorST.size() && !foundRule; i++) { // go through each successor rule
+            if (parent->getApplyHere(i)) {                                  // relies on created_linking_node
+                for (int j = 0; j < rp->successorST.at(i).size(); j++) {
+                    int ot = parent->organType();
+                    if ((rp->successorOT.size() > i) && (rp->successorOT.at(i).size() > j)) {
+                        ot = rp->successorOT.at(i).at(j);
+                    }
+                    if (ot == Organism::ot_root && rp->successorST.at(i).at(j) == subType) {
+                        if (rp->successorNo.size() > i) {
+                            num_roots = rp->successorNo.at(i);
+                        }
+                        foundRule = true;
+                        break;
+                    }
                 }
             }
         } // a getter would be nice, move applyHere(i, linkingNode) logic into OrganRandomParameter?

@@ -234,8 +234,7 @@ def segs_to_polydata(rs, zoom_factor=1.0, param_names=["age", "radius", "type", 
     c2p.SetPassCellData(True)
     c2p.SetInputData(pd)
     c2p.Update()
-    # return c2p.GetPolyDataOutput()
-    return pd
+    return c2p.GetPolyDataOutput()
 
 
 def uniform_grid(min_, max_, res):
