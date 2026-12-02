@@ -27,7 +27,7 @@ GrassLeaf::GrassLeaf(std::shared_ptr<Organism> plant, int subtype, double delay,
     assert(parent != nullptr && "GrassLeaf: parent must not be null");
 
     getPlant()->leafphytomerID.at(subtype)++; // we keep track of the number of leaves per leaf type
-    initialBeta = getPlant()->leafphytomerID.at(subtype) * M_PI;
+    initialBeta = getPlant()->leafphytomerID.at(subtype) * M_PI + this->getGrassLeafRandomParameter()->rotDev * getPlant()->randn();
 
     turtle.setAnchor(Vector3d(0., 0., 0.));
     turtle.setAnchorFrame(getInitialAnchorFrame());
@@ -153,7 +153,7 @@ void GrassLeaf::simulate(double dt, bool verbose) {
     age += dt;
     double dt_ = (age < dt) ? age : dt; // time step; age < dt means the organ emerged in this time step
     if (age <= 0.) {
-        return; // still in delay TODO check where it is set...
+        return;
     }
 
     // GrassLeaf has no children
@@ -192,7 +192,7 @@ double GrassLeaf::getParameter(std::string name, std::map<std::string, double> a
                 double p = cumLen / param()->sheathLength;
                 double a0 = parent.lock()->param()->a;                                     // parent radius
                 double a1 = 1.01 * (a0 + tan(initialSheathAngle) * param()->sheathLength); // parent radius + sheath vertical displacement add 1%
-                return a0 * (1. - p) + a1 * p;                                             // linaerly interpolate
+                return (a0 * (1. - p) + a1 * p);                                           // linearly interpolate
             } else {
                 return param()->a; // represents leaf vein
             }
@@ -220,17 +220,14 @@ double GrassLeaf::getParameter(std::string name, std::map<std::string, double> a
  */
 std::string GrassLeaf::toString() const {
     std::ostringstream s;
-    s << "GrassLeaf id=" << getId() << " age=" << age << " sheath=" << sheathLength << "/" << param()->sheathLength << " blade=" << bladeLength << "/" << param()->bladeLength
-      << " nodes=" << turtle.size() << "\n";
+    s << "GrassLeaf id=" << getId() << " age=" << age << " sheath=" << sheathLength << "/" << param()->sheathLength << " blade=" << bladeLength << "/" << param()->bladeLength << " nodes=" << turtle.size() << "\n";
     return s.str();
 }
 
 /**
  * @brief Returns the stochastic parameter set for this leaf's sub-type.
  */
-std::shared_ptr<GrassLeafRandomParameter> GrassLeaf::getGrassLeafRandomParameter() const {
-    return std::dynamic_pointer_cast<GrassLeafRandomParameter>(getOrganism()->getOrganRandomParameter(Organism::ot_leaf, param()->subType));
-}
+std::shared_ptr<GrassLeafRandomParameter> GrassLeaf::getGrassLeafRandomParameter() const { return std::dynamic_pointer_cast<GrassLeafRandomParameter>(getOrganism()->getOrganRandomParameter(Organism::ot_leaf, param()->subType)); }
 
 /**
  * @brief Returns the realised (instance-level) parameters cast to GrassLeafSpecificParameter.
@@ -293,13 +290,12 @@ void GrassLeaf::fixPitch() {
     double p = length / (param()->sheathLength + param()->bladeLength);
     int bladeStart = turtle.getNodeIndexAtLength(sheathLength);
     auto &nodes = const_cast<std::deque<TurtlePolyline::TurtleNode> &>(turtle.getTurtleNodes());
-    for (int i = 0; i < nodes.size(); i++) {
+    for (int i = 0; i < nodes.size(); i++) { // turn on general leaf bending for blade nodes (gradually from ibaps to ibape)
         double p_ = (p - ibaps) / (ibape - ibaps);
         p_ = std::min(std::max(p_, 0.), 1.);
         nodes[i].pitch = (i < bladeStart) ? 0. : param()->bladeBending * nodes[i].dist * p_;
     }
-
-    double p_ = (p - ibaps) / (ibape - ibaps);
+    double p_ = (p - ibaps) / (ibape - ibaps); // increase blade angle in a single node at blade start (gradually from ibaps to ibape)
     p_ = std::min(std::max(p_, 0.), 1.);
     nodes[bladeStart].pitch = param()->bladeAngle * p_;
 }
@@ -318,14 +314,17 @@ double GrassLeaf::getBladeWidth(int i) const {
     if (p <= 0) {
         return a;
     }
-    double halfWidth = param()->bladeWidth / 2.;
-    double halfWidth_ = std::min(length / 2., halfWidth); // avoid unrealistic width at the very base of the blade
+    double age_ = this->calcAge(this->getLength());
+    double dt = param()->leafGrowthDuration / 4; // blade growth phase duration
+    double t_age = std::min(age_ / dt, 1.);
+    double bw = param()->bladeWidth * t_age + (1. - t_age) * a;
+    double halfWidth = bw / 2.;
     if (p < 0.25) {
-        return (halfWidth_ - a) * (p / 0.25) + a;
+        return (halfWidth - a) * (p / 0.25) + a;
     } else if (p < 0.6) {
-        return halfWidth_;
+        return halfWidth;
     } else {
-        return halfWidth_ * (1. - (p - 0.6) / 0.4);
+        return halfWidth * (1. - (p - 0.6) / 0.4);
     }
 }
 

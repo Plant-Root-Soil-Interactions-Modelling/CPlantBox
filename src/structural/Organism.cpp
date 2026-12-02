@@ -20,7 +20,7 @@
 
 namespace CPlantBox {
 
-std::vector<std::string> Organism::organTypeNames = {"organ", "seed", "root", "stem", "leaf"};
+std::vector<std::string> Organism::organTypeNames = {"organ", "seed", "root", "stem", "leaf", "flower", "fruit"};
 
 int Organism::instances = 0; // number of instances
 
@@ -956,6 +956,11 @@ std::shared_ptr<Organ> Organism::createStem(int subType, double delay, std::shar
  * @return shared pointer to the newly created Leaf
  */
 std::shared_ptr<Organ> Organism::createLeaf(int subType, double delay, std::shared_ptr<Organ> parent, int pni) { return std::make_shared<Leaf>(shared_from_this(), subType, delay, parent, pni); }
+
+/**
+ * @brief Creates a new Fruit organ.
+ */
+std::shared_ptr<Organ> Organism::createFruit(int subType, double delay, std::shared_ptr<Organ> parent, int pni) { return std::make_shared<Organ>(shared_from_this(), parent, Organism::ot_fruit, subType, delay, pni); }
 
 namespace {
 template <class T> std::vector<double> streamToNumbers(const T &obj) {

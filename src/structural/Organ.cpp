@@ -49,8 +49,7 @@ Organ::Organ(int id, std::shared_ptr<const OrganSpecificParameter> param, bool a
  * @param pni     Local node index in the parent where this organ attaches.
  */
 Organ::Organ(std::shared_ptr<Organism> plant, std::shared_ptr<Organ> parent, int ot, int st, double delay, int pni)
-    : parentNI(pni), plant(plant), parent(parent), id(plant->getOrganIndex()),
-      param_(plant->getOrganRandomParameter(ot, st)->realize()), /* root parameters are diced in the getOrganRandomParameter class */
+    : parentNI(pni), plant(plant), parent(parent), id(plant->getOrganIndex()), param_(plant->getOrganRandomParameter(ot, st)->realize()), /* root parameters are diced in the getOrganRandomParameter class */
       age(-delay) {}
 
 /**
@@ -271,6 +270,19 @@ void Organ::addNode(Vector3d n, int id, double t) {
 }
 
 /**
+ * @brief Returns the number of direct child organs matching the specified organ type and subtype.
+ */
+int Organ::getNumberOfChildren(int orgType, int subType) const {
+    int count = 0;
+    for (auto &c : children) {
+        if (c->organType() == orgType && c->param_->subType == subType) {
+            count++;
+        }
+    }
+    return count;
+}
+
+/**
  * @brief Appends a node using the next global index from the organism.
  *
  * Convenience wrapper around addNode(n, id, t) that fetches
@@ -296,8 +308,7 @@ void Organ::addNode(Vector3d n, double t) { addNode(n, plant.lock()->getNodeInde
  */
 void Organ::insertNode(Vector3d n, double t, size_t index) {
     nodes.insert(nodes.begin() + index, n);
-    nodeIds.push_back(
-        plant.lock()->getNodeIndex()); // The organism-level node bookkeeping assumes that the global IDs of new nodes sit at the tail of an organ's nodeIds, after the oldNumberOfNodes old one
+    nodeIds.push_back(plant.lock()->getNodeIndex()); // The organism-level node bookkeeping assumes that the global IDs of new nodes sit at the tail of an organ's nodeIds, after the oldNumberOfNodes old one
     /*
     nodeIds.insert(nodeIds.begin() + index, plant.lock()->getNodeIndex());
     would be conceptually cleaner but needs the four functions in Organism.cpp (getUpdatedNodeIndices, getUpdatedNodes, getUpdatedNodeCTs, getNewNodes/getNewNodeCTs) reworked.
@@ -586,9 +597,8 @@ void Organ::writeRSML(tinyxml2::XMLDocument &doc, tinyxml2::XMLElement *parent) 
  */
 std::string Organ::toString() const {
     std::stringstream str;
-    str << Organism::organTypeNames.at(this->organType()) << " #" << getId() << ": sub type " << param_->subType << ", realized length " << getLength(true) << " cm , theoretic length "
-        << getLength(false) << " cm , age " << getAge() << " days, alive " << isAlive() << ", active " << isActive() << ", number of nodes " << this->getNumberOfNodes() << ", with " << children.size()
-        << " children";
+    str << Organism::organTypeNames.at(this->organType()) << " #" << getId() << ": sub type " << param_->subType << ", realized length " << getLength(true) << " cm , theoretic length " << getLength(false) << " cm , age " << getAge()
+        << " days, alive " << isAlive() << ", active " << isActive() << ", number of nodes " << this->getNumberOfNodes() << ", with " << children.size() << " children";
     return str.str();
 }
 
@@ -602,7 +612,7 @@ Vector3d Organ::getInitialHeading() const {
     Vector3d parentHeading; // heading of the parent at the attachment point
     auto parent = getParent();
     bool isRoot = parent ? (organType() == Organism::ot_root) : (organType() <= Organism::ot_root); // without parent, unrecognized organs (0) are treated as roots
-    bool isBaseOrgan = (parent == nullptr) || (parent->organType() == Organism::ot_seed); // in case of class RootSystem base roots (tap, basal, shootborne) or Organism organs created wwithout parent
+    bool isBaseOrgan = (parent == nullptr) || (parent->organType() == Organism::ot_seed);           // in case of class RootSystem base roots (tap, basal, shootborne) or Organism organs created wwithout parent
     bool isShootBornRoot = (parent != nullptr) && (parent->organType() == Organism::ot_stem) && (organType() == Organism::ot_root);
     bool isRootBornShoot = (parent != nullptr) && (parent->organType() == Organism::ot_root) && ((organType() == Organism::ot_stem) || (organType() == Organism::ot_leaf));
     if (isBaseOrgan || isShootBornRoot || isRootBornShoot) {
@@ -741,8 +751,8 @@ void Organ::createLateral(double dt, bool verbose) {
                 int p_id = rp->getLateralType(pos, i); // if probabilistic branching
 
                 if (p_id >= 0) {
-                    int ot;
 
+                    int ot;
                     if ((rp->successorOT.size() > i) && (rp->successorOT.at(i).size() > p_id)) {
                         ot = rp->successorOT.at(i).at(p_id);
                     } else {
@@ -751,34 +761,37 @@ void Organ::createLateral(double dt, bool verbose) {
 
                     int st = rp->successorST.at(i).at(p_id);
 
-                    double delay = getLatGrowthDelay(ot, st, dt); // forDelay*multiplyDelay
+                    double delay = getLatGrowthDelay(ot, st, dt);
                     double growth_dt = getLatInitialGrowth(dt);
 
+                    std::shared_ptr<CPlantBox::Organ> lateral = nullptr;
                     switch (ot) {
                     case Organism::ot_root: {
-                        auto lateral = plant.lock()->createRoot(st, delay, shared_from_this(), nodes.size() - 1);
-                        // if (organType() == Organism::ot_stem)
-                        //     lateral->nodeCTs.at(0) = getNodeCT(0) + age - growth_dt + delay; // why minus growth_dt (?)
-                        children.push_back(lateral);
-                        lateral->simulate(growth_dt, verbose);
+                        lateral = plant.lock()->createRoot(st, delay, shared_from_this(), nodes.size() - 1);
+                        //  if (organType() == Organism::ot_stem)
+                        //      lateral->nodeCTs.at(0) = getNodeCT(0) + age - growth_dt + delay; // why minus growth_dt (?)
                         break;
                     }
                     case Organism::ot_stem: {
-                        auto lateral = plant.lock()->createStem(st, delay, shared_from_this(), nodes.size() - 1);
+                        lateral = plant.lock()->createStem(st, delay, shared_from_this(), nodes.size() - 1);
                         // if (organType() == Organism::ot_stem)
                         //     lateral->nodeCTs.at(0) = getNodeCT(0) + age - growth_dt + delay;
-                        children.push_back(lateral);
-                        lateral->simulate(growth_dt, verbose);
                         break;
                     }
                     case Organism::ot_leaf: {
-                        auto lateral = plant.lock()->createLeaf(st, delay, shared_from_this(), nodes.size() - 1);
+                        lateral = plant.lock()->createLeaf(st, delay, shared_from_this(), nodes.size() - 1);
                         // if (organType() == Organism::ot_stem)
                         //     lateral->nodeCTs.at(0) = getNodeCT(0) + age - growth_dt + delay;
-                        children.push_back(lateral);
-                        lateral->simulate(growth_dt, verbose); // age-ageLN,verbose);
                         break;
                     }
+                    case Organism::ot_fruit: {
+                        lateral = plant.lock()->createFruit(st, delay, shared_from_this(), nodes.size() - 1);
+                        break;
+                    }
+                    }
+                    if (lateral) { // only if the lateral was successfully created
+                        children.push_back(lateral);
+                        lateral->simulate(growth_dt, verbose);
                     }
                 }
             }
@@ -798,7 +811,7 @@ void Organ::createLateral(double dt, bool verbose) {
  */
 double Organ::getLatInitialGrowth(double dt) {
     double ageLN = this->calcAge(getLength(true)); // MINIMUM age of root when lateral node is created
-    ageLN = std::max(ageLN, age - dt);
+    ageLN = std::max(ageLN, age - dt);             // age-dt is the minimum possible age of the lateral node
     return age - ageLN;
 }
 
@@ -818,19 +831,24 @@ double Organ::getLatInitialGrowth(double dt) {
 double Organ::getLatGrowthDelay(int ot_lat, int st_lat, double dt) const // override for stems
 {
     auto rp = getOrganRandomParameter(); // rename
-    double growthDelay;                  // store necessary variables to define lateral growth delay
-    int delayDefinition = getOrganism()->getDelayDefinition(ot_lat);
 
-    assert(delayDefinition >= 0);
+    int ot = this->organType();
+    int delayDefinition = getOrganism()->getDelayDefinition(ot != Organism::ot_seed ? ot : ot_lat); // take ot_lat only in case of seed
+
+    // count the number of laterals of subtype st already created on this organ
+    // auto correctST = [ot_lat, st_lat](std::shared_ptr<Organ> org) -> double { return double((org->getOrganRandomParameter()->organType == ot_lat) && (org->param_->subType == st_lat)); }; // return 1. if organ of correct type and subtype, 0.
+    // otherwise double numberOfLaterals = double(std::count_if(children.begin(), children.end(), correctST)); // count how may children of the correct type and subtype exists (they do not have to be emerged)
+    int numberOfLaterals = this->getNumberOfChildren(ot_lat, st_lat);
+    double growthDelay = 0.;
+    double multDelay = rp->multDelay;
 
     switch (delayDefinition) {
     case Organism::dd_distance: {                                           // lateral has to wait for a apical zone to develop
         double meanLn = getParameter("lnMean");                             // mean inter-lateral distance
         double effectiveLa = std::max(getParameter("la") - meanLn / 2, 0.); // effective apical distance, observed apical distance is in [la-ln/2, la+ln/2]
-        double ageLN = this->calcAge(getLength(true));                      // theoretical age of root when lateral node is created
-        ageLN = std::max(ageLN, age - dt);
-        double ageLG = this->calcAge(getLength(true) + effectiveLa); // age of the root, when the lateral starts growing (i.e when the apical zone is developed)
-        growthDelay = ageLG - ageLN;                                 // time the lateral has to wait
+        double ageLN = std::max(this->calcAge(getLength(true)), age - dt);  // theoretical age of root when lateral node is created
+        double ageLG = this->calcAge(getLength(true) + effectiveLa);        // age of the root, when the lateral starts growing (i.e when the apical zone is developed)
+        growthDelay = ageLG - ageLN;                                        // time the lateral has to wait
         break;
     }
     case Organism::dd_time_lat: { // lateral has to wait for a fixed time (defined by parent organ)
@@ -840,17 +858,17 @@ double Organ::getLatGrowthDelay(int ot_lat, int st_lat, double dt) const // over
     case Organism::dd_time_self: {                                          // lateral has to wait for a fixed time (defined by lateral organ itself)
         auto latRp = plant.lock()->getOrganRandomParameter(ot_lat, st_lat); // random parameter of lateral to create
         growthDelay = std::max(latRp->ldelay + plant.lock()->randn() * latRp->ldelays, 0.);
+        multDelay = latRp->multDelay;
+        // if (latRp->subType == 5) {
+        //     std::cout << "Shoot borne lateral detected, multDelay: " << multDelay << ", growthDelay: " << growthDelay << " and numberOfLaterals " << numberOfLaterals << std::endl << std::flush;
+        // }
         break;
     }
     default: {
-        std::cout << "delayDefinition " << delayDefinition << " " << Organism::dd_distance << " ";
-        std::cout << Organism::dd_time_lat << " " << Organism::dd_time_self << std::endl << std::flush;
-        std::cout << "				" << (delayDefinition == Organism::dd_distance) << " ";
-        std::cout << (delayDefinition == Organism::dd_time_lat) << " " << (delayDefinition == Organism::dd_time_self) << std::endl << std::flush;
         throw std::runtime_error("Delay definition type (delayDefinition) not recognised");
     }
     }
-    return growthDelay;
+    return growthDelay + numberOfLaterals * multDelay;
 }
 
 /**
@@ -866,9 +884,9 @@ bool Organ::getApplyHere(int i) const {
     auto rp = getOrganRandomParameter(); // rename
     if ((rp->successorWhere.size() > i) && (rp->successorWhere.at(i).size() > 0)) {
         if (!std::signbit(rp->successorWhere.at(i).at(0))) // true if number is signed
-        {                                                  // gave which linking nodes to include
+        {                                                  // which linking nodes to include
             applyHere = (std::find(rp->successorWhere.at(i).begin(), rp->successorWhere.at(i).end(), created_linking_node) != rp->successorWhere.at(i).end());
-        } else { // gave which linking nodes to ignore
+        } else { // which linking nodes to ignore
             applyHere = !(std::find(rp->successorWhere.at(i).begin(), rp->successorWhere.at(i).end(), -double(created_linking_node)) != rp->successorWhere.at(i).end());
         }
 

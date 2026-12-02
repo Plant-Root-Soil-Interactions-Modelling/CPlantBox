@@ -67,14 +67,10 @@ Stem::Stem(std::shared_ptr<Organism> plant, int type, double delay, std::shared_
     this->partialIHeading = Vector3d::rotAB(theta, beta);
     if (parent->organType() != Organism::ot_seed) { // initial node
         // if lateral of stem, initial creation time:
-        // time when stem reached end of basal zone (==CT of parent node of first lateral) + delay
-        //  @see stem::createLateral
-        double creationTime;
-        if (parent->getNumberOfChildren() == 0) {
-            creationTime = parent->getNodeCT(pni) + delay;
-        } else {
-            creationTime = parent->getChild(0)->getParameter("creationTime") + delay;
-        }
+        // time when stem reached end of basal zone (==CT of the node where the first lateral is attached) + delay
+        //  @see Organ::getLatGrowthDelay, the delay already includes the offset between consecutive laterals
+        int basePni = (parent->getNumberOfChildren() == 0) ? pni : parent->getChild(0)->getParentNI();
+        double creationTime = parent->getNodeCT(basePni) + delay;
         addNode(Vector3d(0., 0., 0.), parent->getNodeId(pni), creationTime);
     }
 }
@@ -290,8 +286,7 @@ void Stem::createSegments(double l, double dt, int phytoIdx) {
                 shiftl = std::min(dx() - olddx, l);
                 h.normalize();
                 nodes.at(shiftIdx) = h.times(olddx + shiftl);
-                nodeCTs.at(shiftIdx) =
-                    this->calcCreationTime(getLength(true) + shiftl, dt); // in case of impeded growth the node emergence time is not exact anymore, but might break down to temporal resolution
+                nodeCTs.at(shiftIdx) = this->calcCreationTime(getLength(true) + shiftl, dt); // in case of impeded growth the node emergence time is not exact anymore, but might break down to temporal resolution
                 moved = true;
                 l -= shiftl;
                 if (l <= 0) {
@@ -359,84 +354,6 @@ double Stem::getLatInitialGrowth(double dt) {
     return age - ageLN;
 }
 
-/**
- * Overwritten to support different delay times for laterals along the organ,
- * even though all laterals are created at once when the stem emerges.
- *
- *  @see Organ::createLateral
- *  @param ot_lat       organType of lateral to create
- *  @param st_lat       subType of lateral to create
- *  @param dt       time step recieved by parent organ [day]
- *  @return emergence delay to send to lateral after creation
- */
-double Stem::getLatGrowthDelay(int ot_lat, int st_lat, double dt) const { // override for stems
-    bool verbose = false;
-    auto rp = getOrganRandomParameter(); // rename
-    double forDelay;                     // store necessary variables to define lateral growth delay
-    int delayDefinition = getOrganism()->getDelayDefinition(ot_lat);
-
-    if (verbose) {
-        std::cout << "create lat, delay def " << delayDefinition << " " << getId() << " " << (nodes.size() - 1) << " " << age << " " << getNodeId(nodes.size() - 1) << " " << getNodeId(0) << std::endl;
-    }
-
-    // count the number of laterals of subtype st already created on this organ std::function<double(int, int, std::shared_ptr<Organ>)>
-    auto correctST = [ot_lat, st_lat](std::shared_ptr<Organ> org) -> double {
-        return double((org->getParameter("organType") == ot_lat) && (org->getParameter("subType") == st_lat));
-    }; // return 1. if organ of correct type and subtype, 0. otherwise
-    double multiplyDelay = double(std::count_if(children.begin(), children.end(),
-                                                correctST)); // coun how may children of the correct type and subtype exists (they do not have to be emerged)
-
-    switch (delayDefinition) {
-    case Organism::dd_distance: {
-        double meanLn = getParameter("lnMean");                             // mean inter-lateral distance
-        double effectiveLa = std::max(getParameter("la") - meanLn / 2, 0.); // effective apical distance, observed apical distance is in [la-ln/2, la+ln/2]
-        if (param()->lb + effectiveLa == param()->getK()) {
-            effectiveLa /= 2;
-        } // otherwise the growth delay == parent root life time.
-        if (verbose) {
-            std::cout << "case Organism::dd_distance " << organType() << " " << getParameter("subType") << " " << getLength(true) << " " << effectiveLa << " " << getParameter("la") << " " << meanLn
-                      << std::endl;
-        }
-        double ageLN = this->calcAge(param()->lb); // age of root when lateral node is created
-        ageLN = std::max(ageLN, age - dt);
-        double ageLG = this->calcAge(param()->lb + effectiveLa); // age of the root, when the lateral starts growing (i.e when the apical zone is developed)
-        forDelay = ageLG - ageLN;                                // time the lateral has to wait
-        multiplyDelay = 1;                                       // in this case, even for stems, it does not matter how many laterals there were before.
-        break;
-    }
-    case Organism::dd_time_lat: { // lateral has to wait for a fixed time (defined by parent organ)
-        // time the lateral has to wait
-        forDelay = std::max(rp->ldelay + plant.lock()->randn() * rp->ldelays, 0.);
-        multiplyDelay *= rp->multDelay;
-        if (verbose) {
-            std::cout << "Organism::dd_time_lat " << rp->ldelay << " " << rp->ldelays << " " << forDelay << std::endl;
-        }
-        break;
-    }
-    case Organism::dd_time_self: {                                          // lateral has to wait for a fixed time (defined by lateral organ itself)
-        auto latRp = plant.lock()->getOrganRandomParameter(ot_lat, st_lat); // random parameter of lateral to create
-        forDelay = std::max(latRp->ldelay + plant.lock()->randn() * latRp->ldelays, 0.);
-        multiplyDelay *= latRp->multDelay;
-        if (verbose) {
-            std::cout << "create lat, delay output " << forDelay << std::endl;
-            std::cout << "						 " << ot_lat << ", " << st_lat << " " << latRp->ldelay << " " << latRp->ldelays << " " << forDelay << " " << nodes.size()
-                      << std::endl;
-        }
-        break;
-    }
-    default: {
-        std::cout << "delayDefinition " << delayDefinition << " " << Organism::dd_distance << " ";
-        std::cout << Organism::dd_time_lat << " " << Organism::dd_time_self << std::endl << std::flush;
-        std::cout << "				" << (delayDefinition == Organism::dd_distance) << " ";
-        std::cout << (delayDefinition == Organism::dd_time_lat) << " " << (delayDefinition == Organism::dd_time_self) << std::endl << std::flush;
-        throw std::runtime_error("Delay definition type (delayDefinition) not recognised");
-    }
-    }
-    if (verbose) {
-        std::cout << "create lat, delay defEND " << forDelay << " " << multiplyDelay << std::endl;
-    }
-    return forDelay * multiplyDelay;
-}
 /**
  * Simulates internodal growth of dl for this stem
  * divid total stem growth between the phytomeres
@@ -521,12 +438,6 @@ double Stem::getParameter(std::string name, std::map<std::string, double> addPar
     if (name == "r") {
         return param()->r;
     } // initial growth rate [cm day-1]
-    if (name == "radius") {
-        return param()->a;
-    } // root radius [cm]
-    if (name == "a") {
-        return param()->a;
-    } // root radius [cm]
     if (name == "theta") {
         return param()->theta;
     } // angle between root and parent root [rad]
@@ -556,12 +467,6 @@ double Stem::getParameter(std::string name, std::map<std::string, double> addPar
     if (name == "surface") {
         return 2 * param()->a * M_PI * getLength(true);
     }
-    if (name == "type") {
-        return this->param_->subType;
-    } // delete to avoid confusion?
-    if (name == "subType") {
-        return this->param_->subType;
-    } // organ sub-type [-]
     if (name == "parentNI") {
         return parentNI;
     } // local parent node index where the lateral emerges
@@ -594,7 +499,7 @@ double Stem::calcAge(double length) const {
 }
 
 /**
- * stores the local id of the linking node. used by @see Stem::internodalGrowth()
+ * Stores the local node id of the linking node. used by @see Stem::internodalGrowth()
  */
 void Stem::storeLinkingNodeLocalId(int numCreatedLN) {
     localId_linking_nodes.push_back(nodes.size() - 1);
@@ -625,9 +530,7 @@ void Stem::insertNode(Vector3d n, double t, size_t index) {
 /**
  * @return The StemTypeParameter from the plant
  */
-std::shared_ptr<StemRandomParameter> Stem::getStemRandomParameter() const {
-    return std::static_pointer_cast<StemRandomParameter>(plant.lock()->getOrganRandomParameter(Organism::ot_stem, param_->subType));
-}
+std::shared_ptr<StemRandomParameter> Stem::getStemRandomParameter() const { return std::static_pointer_cast<StemRandomParameter>(plant.lock()->getOrganRandomParameter(Organism::ot_stem, param_->subType)); }
 
 /**
  * @return Parameters of the specific root

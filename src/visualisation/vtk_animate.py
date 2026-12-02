@@ -80,6 +80,15 @@ class AnimateRoots:
     min, max, res : array-like
         Bounding-box minimum / maximum and cell resolution for the soil grid.
         Only used when :attr:`soil_data` is *True*.
+    camera_settings : dict, optional
+        Fixed camera (keys ``position``, ``focal_point``, ``view_up``,
+        ``view_angle``, ``parallel_scale``, all optional), applied at every
+        :meth:`update` instead of the automatic zoom-to-fit.  Press ``?`` in the
+        window to print the current camera as such a dict.
+    fix_camera : bool
+        If *True* (and :attr:`camera_settings` is not set) the camera is fitted
+        at the first :meth:`update` only and then kept, so the view does not
+        change while the plant grows.  Default *False*.
     avi_name : str, optional
         Base name for JPEG frame export.  When set, each call to
         :meth:`update` creates a subdirectory named *avi_name* (if it does
@@ -117,9 +126,81 @@ class AnimateRoots:
         # so that derived parameters such as "age" are computed correctly.
         self.simtime = 0.0
 
+        # Optional fixed camera. By default the camera is reset (zoom to fit) at every update().
+        # camera_settings: dict with optional keys position, focal_point, view_up, view_angle, parallel_scale;
+        #                  it is applied at every update(), no automatic reset (press '?' in the window to print one).
+        # fix_camera:      if True (and no camera_settings), the camera is fitted at the first update() only,
+        #                  afterwards the camera is kept (including mouse interaction in the window).
+        self.camera_settings = None
+        self.fix_camera = False
+        self._camera_fitted = False
+
         # Optional JPEG frame export
         self.avi_name = None
         self._frame_count = 0
+
+        # Optional captions shown at bottom center, list of (start time, title, description)
+        self.captions = []
+        self.caption_title_size = 24
+        self.caption_text_size = 18
+
+        # Optional simulation time label at the top left
+        self.show_time = False
+        self.time_label = "Day"
+        self.time_size = 20
+
+    def set_captions(self, times, titles, descriptions=None):
+        """Show a caption (title and description) at the bottom center of the window.
+
+        Each caption is shown from its start time until the start time of the next one
+        (the last caption stays until the end). Nothing is shown before the first start time.
+        The caption is selected by :attr:`simtime`, which must be set before each :meth:`update`.
+
+        @param times          caption start times [days], ascending
+        @param titles         one title per start time
+        @param descriptions   optional, one description per start time
+        """
+        if descriptions is None:
+            descriptions = [""] * len(times)
+        if not (len(times) == len(titles) == len(descriptions)):
+            raise ValueError("times, titles and descriptions must have the same length.")
+        self.captions = sorted(zip(times, titles, descriptions), key=lambda c: c[0])
+
+    def _caption_actors(self):
+        """Create the 2D text actors of the caption active at :attr:`simtime`, and the time label if :attr:`show_time`."""
+        actors = []
+        if self.show_time:
+            actor = vtk.vtkTextActor()
+            actor.SetInput(f"{self.time_label} {self.simtime:g}")
+            prop = actor.GetTextProperty()
+            prop.SetFontSize(self.time_size)
+            prop.SetColor(0.0, 0.0, 0.0)
+            prop.SetJustificationToLeft()
+            prop.SetVerticalJustificationToTop()
+            actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+            actor.SetPosition(0.02, 0.97)
+            actors.append(actor)
+        active = None
+        for c in self.captions:
+            if self.simtime >= c[0]:
+                active = c
+        if active is None:
+            return actors
+        for text, size, y, bold in ((active[2], self.caption_text_size, 0.03, False), (active[1], self.caption_title_size, 0.03 + 1.6 * self.caption_text_size / 800.0, True)):
+            if not text:
+                continue
+            actor = vtk.vtkTextActor()
+            actor.SetInput(text)
+            prop = actor.GetTextProperty()
+            prop.SetFontSize(size)
+            prop.SetBold(bold)
+            prop.SetColor(0.0, 0.0, 0.0)
+            prop.SetJustificationToCentered()
+            prop.SetVerticalJustificationToBottom()
+            actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+            actor.SetPosition(0.5, y)
+            actors.append(actor)
+        return actors
 
     # ------------------------------------------------------------------
     # Public interface
@@ -202,6 +283,8 @@ class AnimateRoots:
             ren.RemoveViewProp(a)
         if self.color_bar:
             ren.AddViewProp(self.color_bar)
+        for a in self._caption_actors():
+            ren.AddViewProp(a)
 
         self.actors = []
         self.create_root_actors()
@@ -211,7 +294,14 @@ class AnimateRoots:
         for a in self.actors:
             ren.AddActor(a)
 
-        ren.ResetCamera()
+        if self.camera_settings:
+            self._apply_camera_settings(ren.GetActiveCamera())
+            ren.ResetCameraClippingRange()
+        elif self.fix_camera and self._camera_fitted:
+            ren.ResetCameraClippingRange()
+        else:
+            ren.ResetCamera()
+            self._camera_fitted = True
         self.iren.Render()
 
         if self.avi_name:
@@ -318,6 +408,24 @@ class AnimateRoots:
             camera.SetViewUp(0, 0, 1)
             camera.Azimuth(30)
             camera.Elevation(30)
+
+    def _apply_camera_settings(self, camera):
+        """Apply :attr:`camera_settings` (keys: position, focal_point, view_up, view_angle, parallel_scale) to *camera*."""
+        s = self.camera_settings
+        if s.get("position") is not None:
+            camera.SetPosition(*s["position"])
+        if s.get("focal_point") is not None:
+            camera.SetFocalPoint(*s["focal_point"])
+        if s.get("view_up") is not None:
+            camera.SetViewUp(*s["view_up"])
+        if s.get("view_angle") is not None:
+            camera.SetViewAngle(s["view_angle"])
+        if s.get("parallel_scale") is not None:
+            camera.ParallelProjectionOn()
+            camera.SetParallelScale(s["parallel_scale"])
+        elif "parallel_scale" in s:
+            camera.ParallelProjectionOff()
+        camera.OrthogonalizeViewUp()
 
     def _save_frame(self, renWin):
         """Write the current render window to a JPEG file.
