@@ -423,6 +423,8 @@ class AnimateRoots:
         if s.get("parallel_scale") is not None:
             camera.ParallelProjectionOn()
             camera.SetParallelScale(s["parallel_scale"])
+        elif "parallel_scale" in s:
+            camera.ParallelProjectionOff()
         camera.OrthogonalizeViewUp()
 
     def _save_frame(self, renWin):
