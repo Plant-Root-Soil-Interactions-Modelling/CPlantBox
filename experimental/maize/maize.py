@@ -32,7 +32,7 @@ class MaizeStem(pb.Stem):
             p.theta = 0  # straight up
             p.lb = 2.0  # mesocotyl [cm]
             p.la = 0.0
-            ln_ = get_internode_lenght2()  # fixed to 19 internodes for now
+            ln_ = get_internode_lenght_sheath()  # fixed to 19 internodes for now
             sum_ln_ = np.sum(ln_)
             scaled_ln = (ln_ / sum_ln_) * lmax  # scale internode lengths to total stem length of lmax
             p.ln = scaled_ln
@@ -118,7 +118,7 @@ class MaizeRoot(pb.Root):
                 index = addParams.get("index", 0)
                 idx = min(int(index), self.getNumberOfNodes() - 1)
                 l = self.getLength(idx)
-                lmax = self.param().getK()
+                # lmax = self.param().getK()
                 age = self.getPlant().getSimTime() - self.getNodeCT(idx)
                 t_age = min(max(0.0, age / 3.0), 1.0)  # first 10 days
                 a0 = self.basal_radius
@@ -143,7 +143,7 @@ class Maize(pb.Plant):
         self.cre_ = get_crown_root_emergence()
         self.number_of_leafs = 0
         self.ll_ = get_leaf_blade_lenght()
-        self.sl_ = get_leaf_sheath_length_internodes()
+        self.sl_ = get_leaf_sheath_length()
         self.lw_ = get_leaf_width()
 
     def initializeReader(self):
@@ -287,18 +287,18 @@ if __name__ == "__main__":
     plant.setTropism(exogravitropism, pb.root, 5)
     plant.writeParameters(name + "_modified" + ".xml")
 
-    # sim_time = 30  # 120 # days
-    # dt = 30
-    # N = int(sim_time / dt)
-    # for i in range(int(N)):
-    #     print(i)
-    #     plant.simulate(dt)
-    # ana = pb.SegmentAnalyser(plant)
-    # ana.addAge(sim_time)
-    # vp.plot_plant(ana, "age")  # Interactive plot, using vtk "age"
-    # dd
+    sim_time = 30  # 120 # days
+    dt = 30
+    N = int(sim_time / dt)
+    for i in range(int(N)):
+        print(i)
+        plant.simulate(dt)
+    ana = pb.SegmentAnalyser(plant)
+    ana.addAge(sim_time)
+    vp.plot_plant(ana, "age")  # Interactive plot, using vtk "age"
+    dd
 
-    sim_time = 120  # 120 # days
+    sim_time = 80  # 120 # days
     anim_time = 12  # seconds
     fps = 20  # frames per second
     dt = sim_time / (anim_time * fps)  # simulation step [day], animation shows one frame per step
@@ -338,7 +338,7 @@ if __name__ == "__main__":
     # }
 
     anim.param_name = "age"  # "creationTime", "age"
-    # anim.set_captions(insert_times, text, text_dec)
+    anim.set_captions(insert_times, text, text_dec)
     anim.show_time = True
     anim.start(axis="v")
     anim.plant = True

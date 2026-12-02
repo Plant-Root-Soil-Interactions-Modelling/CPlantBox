@@ -54,26 +54,26 @@ def get_leaf_blade_lenght():  # Andrieu et al. (2021)
 def get_leaf_width():
     leaf_width = np.array(
         [
-            0.0,  # one leaf more than internodes at the base
+            0.0,
             0.045,
             0.045,
-            0.045,  # 1–3
+            0.045,
             0.065,
             0.065,
-            0.065,  # 4–6
+            0.065,
             0.085,
             0.085,
-            0.085,  # 7–9
+            0.085,
             0.10,
             0.10,
-            0.10,  # 10–12
+            0.10,
             0.08,
             0.08,
-            0.08,  # 13–15
+            0.08,
             0.055,
             0.055,
             0.055,
-            0.055,  # 16–19
+            0.055,
         ]
     )  # [m]
     return leaf_width * 100  # [m] -> [cm]
@@ -83,14 +83,37 @@ def get_leaf_width():
 # Leaf emergence
 #
 def get_leaf_emergence_gdd():
-    leaf_emergence_gdd = np.array([50, 108, 166, 224, 282, 340, 398, 456, 514, 572, 603, 634, 665, 696, 727, 758, 789, 820, 851])  # [°C day], base temperature 8°C
+    leaf_emergence_gdd = np.array(
+        [50, 108, 166, 224, 282, 340, 398, 456, 514, 572, 603, 634, 665, 696, 727, 758, 789, 820, 851]
+    )  # [°C day], base temperature 8°C
     return leaf_emergence_gdd
 
 
 def get_leaf_emergence_days():
     leaf_emergence_days = np.array([0, 5, 11, 17, 22, 28, 34, 40, 46, 51, 57, 60, 63, 67, 70, 73, 76, 79, 82, 85])  # [days after VE]
     internode_final_time_days = np.array(
-        [0, 4.78481013, 6.17721519, 7.56962025, 8.96202532, 14.87974684, 20.79746835, 26.71518987, 32.63291139, 43.7721519, 54.91139241, 66.05063291, 77.18987342, 85.19620253, 93.20253165, 101.20886076, 109.21518987, 110.60759494, 112.0, 200]
+        [
+            0,
+            4.78481013,
+            6.17721519,
+            7.56962025,
+            8.96202532,
+            14.87974684,
+            20.79746835,
+            26.71518987,
+            32.63291139,
+            43.7721519,
+            54.91139241,
+            66.05063291,
+            77.18987342,
+            85.19620253,
+            93.20253165,
+            101.20886076,
+            109.21518987,
+            110.60759494,
+            112.0,
+            200,
+        ]
     )  # quickfix
     return np.minimum(leaf_emergence_days - 2 * np.ones(leaf_emergence_days.shape), internode_final_time_days)
     # return leaf_emergence_days
@@ -135,10 +158,38 @@ def get_internode_lenght():
     return internode_length * 100  # [m] -> [cm]
 
 
+def get_internode_lenght_sheath():  # calculate proportional to sheath length
+    sl = get_leaf_sheath_length()
+    targelentgth = 197  # cm
+    scale = targelentgth / np.sum(sl)
+    return sl[1:] * scale
+
+
 def get_internode_lenght2():
     internode_length2 = np.array(
-        [0.005, 0.005, 0.005, 0.010, 0.020, 0.040, 0.060, 0.080, 0.100, 0.140, 0.160, 0.180, 0.180, 0.160, 0.140, 0.120, 0.100, 0.070, 0.040]  # 1–5: basal  # 6–9: lower-middle  # 10–13: middle  # 14–17: upper  # 18–19: below tassel
+        [
+            0.005,
+            0.005,
+            0.005,
+            0.010,
+            0.020,
+            0.040,
+            0.060,
+            0.080,
+            0.100,
+            0.140,
+            0.160,
+            0.180,
+            0.180,
+            0.160,
+            0.140,
+            0.120,
+            0.100,
+            0.070,
+            0.040,
+        ]
     )  # [m]
+    # 1–5: basal  # 6–9: lower-middle  # 10–13: middle  # 14–17: upper  # 18–19: below tassel
     return internode_length2 * 100  # [m] -> [cm]
 
 
@@ -169,19 +220,20 @@ def get_crown_root_radii():
 
 if __name__ == "__main__":
 
-    # ln = get_internode_lenght()
-    # ln2 = get_internode_lenght2()
-    # sl = get_leaf_sheath_length()
-    # sl2 = get_leaf_sheath_length_internodes()
-    # plt.ylim(0, max(ln) * 1.1)
-    # # plt.plot(ln, "*", label="parametrisation 1")
+    ln = get_internode_lenght()
+    ln2 = get_internode_lenght2()
+    sl = get_leaf_sheath_length()
+    sl2 = get_leaf_sheath_length_internodes()
+    plt.ylim(0, max(ln) * 1.1)
+    # plt.plot(ln, "*", label="parametrisation 1")
     # plt.plot(ln2, "*", label="parametrisation 2")
-    # # plt.plot(sl, "*", label="sheath length")
-    # plt.plot(sl2, "*", label="sheath length internodes")
-    # plt.xlabel("Internode number")
-    # plt.ylabel("Internode length [cm]")
-    # plt.legend()
-    # plt.show()
+    plt.plot(sl, "*", label="sheath length")
+    plt.plot(sl2, "*", label="sheath length internodes")
+    plt.xlabel("Internode number")
+    plt.ylabel("Internode length [cm]")
+    plt.legend()
+    plt.show()
+    print("sum(sl)", np.sum(sl))
 
     # bl = get_leaf_blade_lenght()
     # sln = np.cumsum(ln)
