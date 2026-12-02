@@ -35,7 +35,7 @@ using OrganismState = std::unordered_map<std::string, std::vector<double>>; ///<
 
 class Organism : public std::enable_shared_from_this<Organism> {
   public:
-    enum OrganTypes { ot_organ = 0, ot_seed = 1, ot_root = 2, ot_stem = 3, ot_leaf = 4, ot_flower = 5, ot_fruit = 7 }; ///< coarse organ classification
+    enum OrganTypes { ot_organ = 0, ot_seed = 1, ot_root = 2, ot_stem = 3, ot_leaf = 4, ot_flower = 5, ot_fruit = 6 }; ///< coarse organ classification
     enum DelayDefinition { dd_distance = 0, dd_time_lat = 1, dd_time_self = 2 }; ///< definition of the growth delay. 0: distance based, 1: delay-based carried by the parent for all lateral, 2: delay-based carried by each lateral type
     static std::vector<std::string> organTypeNames;                              ///< names of the organ types
     static int instances;                                                        ///< the number of instances of this or derived classes
@@ -166,7 +166,7 @@ class Organism : public std::enable_shared_from_this<Organism> {
     virtual tinyxml2::XMLElement *getRSMLMetadata(tinyxml2::XMLDocument &doc) const; ///< Builds RSML metadata node.
     virtual tinyxml2::XMLElement *getRSMLScene(tinyxml2::XMLDocument &doc) const;    ///< Builds RSML scene node.
 
-    static const int numberOfOrganTypes = 5;
+    static const int numberOfOrganTypes = 7;
     std::array<std::map<int, std::shared_ptr<OrganRandomParameter>>, numberOfOrganTypes> organParam;
 
     std::shared_ptr<SignedDistanceFunction> geometry = std::make_shared<SignedDistanceFunction>(); ///< Confining geometry (unconfined by default)
