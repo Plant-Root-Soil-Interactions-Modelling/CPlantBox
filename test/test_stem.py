@@ -403,13 +403,15 @@ class TestStem(unittest.TestCase):
             self.assertAlmostEqual(r.getAge(), (time - et), 10, "numeric and analytic age of root n#" + str(i + 1) + " do not agree")
 
         self.stem_example_rtp2(delay_definition=2)  # depends on ldelay of lateral organ
+        self.p1.multDelay = 0.5  # differs from the parent's multiplier
         r = self.stem
         time = 10
         r.simulate(time, False)
         baseCT = self.stem.getNodeCT(self.stem.getChild(0).getParentNI())
         for i in range(self.stem.getNumberOfChildren()):
             r = self.stem.getChild(i)
-            dl = r.getOrganRandomParameter().ldelay + i * r.getParent().getOrganRandomParameter().multDelay  # only works because deviation == 0
+            rp = r.getOrganRandomParameter()
+            dl = rp.ldelay + i * rp.multDelay  # only works because deviation == 0
             et = baseCT + dl
             self.assertAlmostEqual(r.getAge(), (time - et), 10, "numeric and analytic age of root n#" + str(i + 1) + " do not agree")
 
