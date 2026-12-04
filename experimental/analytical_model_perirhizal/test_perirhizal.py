@@ -38,6 +38,15 @@ from numpy import linalg as LA
 do_computation = True #should the computation be run or take the data from a saved file
 showuniform = True #should the uniform implementation be shown
 showTiina = False #should Tiinas implementation be shown
+showss = False #should steadystate implementation be shown
+
+scenario_highwater = True
+scenario_mediumwater = False
+scenario_lowwater = False
+
+bool_phosphate = True
+
+scenario_diurnal = False
 
 n_methods = 13 #how many different methods are used?
 n_scenarios = 2 #two scenarios, no flux and Dirichlet BC
@@ -74,13 +83,15 @@ d_idx = 1 #Dirichlet B is the second scenario
 # general parameters
 #fraction_time = 100
 max_time = 1.0 # d
-n_times = 100+1 # number of time slots, -1 for intervals
+n_times = 1000+1 # number of time slots, -1 for intervals
 r_prhiz = 0.6 # perirhizal radius[cm], computed for a RLD above 1cm/cm3
 r_root = 0.03# root radius [cm]
 length = 1 #default length of the segment, will not change the outcpme as all variables are assumed constant in this direction [cm]
 b = 0 #buffer power
 
-bool_phosphate = True
+
+
+
 if bool_phosphate:
     #ads = 0.05 L/(g,hr), kdes = 0.05 1/hr
     #b = rho_ Kd according to richards1p2cproblem.hh, but Kd = kdes/kads that does not make sense: increase in kdes should lower the amount of adsorption
@@ -89,9 +100,17 @@ if bool_phosphate:
     b = 0.16
 f_b = 1
 #initial conditions
-initial_waterpotential = -200
-initial_soluteconcentration = 1.6e-6#mol/cm3, 103mg/L of NO3 (one of the Tereno measurements in 2015, TODO: look for another source) leads to slightly above 1.6
+#initial_waterpotential = -200
+initial_soluteconcentration = 1.6e-6*10#mol/cm3, 103mg/L of NO3 (one of the Tereno measurements in 2015, TODO: look for another source) leads to slightly above 1.6
 
+if scenario_highwater:
+    initial_waterpotential = -100
+else: 
+    if scenario_mediumwater:
+        initial_waterpotential = -200
+    else:
+        if scenario_lowwater:
+            initial_waterpotential = -600    
 #space for the outputs
 values = np.zeros((n_methods, n_scenarios, n_times, NC+3))
 
@@ -103,6 +122,7 @@ points = np.logspace(np.log(r_root) / np.log(lb), np.log(r_prhiz) / np.log(lb), 
 CC = np.array([(points[i] + points[i+1])/2 for i in range(NC)])
 volumes = np.array([(points[i+1]**2 - points[i]**2)*3.14 for i in range(NC)])
 
+# soilVG = [0.045, 0.43, 0.15, 3, 1000]  # sand soil 
 soilVG = [0.078, 0.43, 0.036, 1.56, 24.96]  # hydrus loam soil 
 sp = vg.Parameters(soilVG)
 
@@ -574,8 +594,8 @@ if do_computation:
         c_noflux = rsc.copy()
         soluteconcentration = CC.copy()
         soluteconcentration_mean = np.mean(soluteconcentration)
-        # rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [-inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_ss_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [-Vmax], [Km], [Ds], peri.sp, mode = "ss")
-        # _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_nf, 2*np.pi * rootuptake_w_nf*r_root, -2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp) 
+        rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [-inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_ss_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [-Vmax], [Km], [Ds], peri.sp, mode = "ss")
+        _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_nf, 2*np.pi * rootuptake_w_nf*r_root, -2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp) 
         values[s_ss,nf_idx,r,1] = -(Uptake[0]+(r_root / scaling)**2*quadratic_flow[0]) / (2 * np.pi *r_root )
         #solutes_ss[0,r,0] = -Vmax_per_area*rsc[0] / (Km+rsc[0])
         #solutes_ss[0,r,1] = -(Uptake[0] + r_prhiz**2 * quadratic_flow[0])
@@ -589,16 +609,16 @@ if do_computation:
         # solutes_ss[1,r,2:] = soluteconcentration[:]
         # #solutes_ss[1,r,0] = -Vmax_per_area*soluteconcentration[0]/(Km + soluteconcentration[0])
         
-        # rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_d], [rootuptake_w_d*2*np.pi*r_root], [inflow_w_d*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_ss_d*mean_watercontent_ana_d/(mean_watercontent_ana_d+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "ss")
-        # _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_d, 2*np.pi * rootuptake_w_d*r_root, -2*np.pi * inflow_w_d*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
+        rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_d], [rootuptake_w_d*2*np.pi*r_root], [inflow_w_d*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_ss_d*mean_watercontent_ana_d/(mean_watercontent_ana_d+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "ss")
+        _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_d, 2*np.pi * rootuptake_w_d*r_root, -2*np.pi * inflow_w_d*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
         values[s_ss,d_idx,r,1] = -(Uptake[0]+(r_root / scaling)**2*quadratic_flow[0]) / (2 * np.pi * r_root )
         #solutes_ss[2,r,0] = -Vmax_per_area*rsc[0] / (Km+rsc[0])
         #solutes_ss[2,r,1] = -(Uptake[0] + r_prhiz**2 * quadratic_flow[0])
         values[s_ss,d_idx,r,3:] = np.array([soluteconcentration[j]*(values[wc_ana_sr,d_idx,r,3+j]+b)/values[wc_ana_sr,d_idx,r,3+j] for j in range(NC)])
         
         #general steady rate no flux outer BC
-        # rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_sr_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "sr")
-        # _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_nf, 2*np.pi * rootuptake_w_nf*r_root, -2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
+        rsc, Uptake, quadratic_flow, c_noflux = peri.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_sr_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "sr")
+        _, _, soluteconcentration, soluteconcentration_mean = peri.watersolutes_disc(Phi_outer_nf, 2*np.pi * rootuptake_w_nf*r_root, -2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
         #print("rsc_sr_nf", rsc, Uptake, quadratic_flow, c_noflux)
         values[s_sr,nf_idx,r,1] = -(Uptake[0]+(r_root / scaling)**2*quadratic_flow[0]) / (2 * np.pi * r_root )
         #solutes_sr[0,r,0] = -Vmax_per_area*rsc[0] / (Km+rsc[0])
@@ -623,8 +643,8 @@ if do_computation:
         values[s_sr,d_idx,r,3:] = np.array([soluteconcentration[j]*(values[wc_ana_sr,d_idx,r,3+j]+b)/values[wc_ana_sr,d_idx,r,3+j] for j in range(NC)])
         
         #general steady rate no flux outer BC with lookup table
-        # rsc, Uptake, quadratic_flow, c_noflux = peri2.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_sr_lookup_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "sr")
-        # _, _, soluteconcentration, soluteconcentration_mean = peri2.watersolutes_disc(Phi_outer_nf, -2*np.pi * rootuptake_w_nf*r_root, 2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
+        rsc, Uptake, quadratic_flow, c_noflux = peri2.soil_root_solutes_sr([Phi_outer_nf], [rootuptake_w_nf*2*np.pi*r_root], [inflow_w_nf*2*np.pi*r_prhiz], [r_root], [r_prhiz], [mean_soluteconcent_sr_lookup_nf*mean_watercontent_ana_nf/(mean_watercontent_ana_nf+b)], [0], [Vmax], [Km], [Ds], peri.sp, mode = "sr")
+        _, _, soluteconcentration, soluteconcentration_mean = peri2.watersolutes_disc(Phi_outer_nf, -2*np.pi * rootuptake_w_nf*r_root, 2*np.pi * inflow_w_nf*r_prhiz, r_root , r_prhiz , CC, Ds, Uptake, quadratic_flow, c_noflux, peri.sp)
         #print("rsc_sr_nf", rsc, Uptake, quadratic_flow, c_noflux)
         values[s_sr_lookup,nf_idx,r,1] = -(Uptake[0]+(r_root / scaling)**2*quadratic_flow[0]) / (2 * np.pi * r_root )
         #solutes_sr[0,r,0] = -Vmax_per_area*rsc[0] / (Km+rsc[0])
@@ -846,8 +866,9 @@ solutes_TR_d = values[s_TR,d_idx,1:,0]# solutes_TR[run, 2, 1:, 0]
 
 ax1[0].plot(solutes_dumux_nf, suptake_dumux_nf, "m", linestyle = linestyle_dumux, label = "dumux")
 ax1[0].plot(solutes_sr_simp_nf, abs(suptake_sr_simp_nf), "b", linestyle = linestyle_dumux, label = "steady rate simp")
-ax1[0].plot(solutes_sr_nf, abs(suptake_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
-ax1[0].plot(solutes_ss_nf, abs(suptake_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
+if showss:
+    ax1[0].plot(solutes_sr_nf, abs(suptake_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
+    ax1[0].plot(solutes_ss_nf, abs(suptake_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
 ax1[0].plot(solutes_u_nf, abs(suptake_u_nf), "r", linestyle = linestyle_dumux, label = "uniform")
 ax1[0].plot(solutes_TR_nf, abs(suptake_TR_nf), "k", linestyle = linestyle_dumux, label = "TR")
 
@@ -939,8 +960,9 @@ uniformuptakerate = lambda conc : (conc*Vmax_per_area/(conc+Km))
 
 ax1[0].plot(simtimes[1:], suptake_dumux_nf/uniformuptakerate(solutes_dumux_nf), "m", linestyle = linestyle_dumux, label = "dumux")
 ax1[0].plot(simtimes[1:], abs(suptake_sr_simp_nf)/uniformuptakerate(solutes_sr_simp_nf), "b", linestyle = linestyle_dumux, label = "steady rate simp")
-ax1[0].plot(simtimes[1:], abs(suptake_sr_nf)/uniformuptakerate(solutes_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
-ax1[0].plot(simtimes[1:], abs(suptake_ss_nf)/uniformuptakerate(solutes_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
+if showss:
+    ax1[0].plot(simtimes[1:], abs(suptake_sr_nf)/uniformuptakerate(solutes_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
+    ax1[0].plot(simtimes[1:], abs(suptake_ss_nf)/uniformuptakerate(solutes_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
 ax1[0].plot(simtimes[1:], abs(suptake_u_nf)/uniformuptakerate(solutes_u_nf), "r", linestyle = linestyle_dumux, label = "uniform")
 #ax1[0].plot(simtimes[1:], abs(suptake_TR_nf)/uniformuptakerate(suptake_TR_nf), "k", linestyle = linestyle_dumux, label = "TR")
 
@@ -1056,8 +1078,9 @@ suptake_TR_d = np.array([ abs(sum(suptake_TR_d[:i])) for i in range(n_times)])*(
 ax1[0].plot(simtimes, abs(suptake_dumux_nf*(2*np.pi*r_root)), "m", linestyle = linestyle_dumux, label = "dumux")
 #ax1[0].plot(simtimes[1:], abs(total_uptake_nf[1:]), "g", linestyle = linestyle_dumux, label = "dumux 2 uptake") #should produce the same line
 ax1[0].plot(simtimes, abs(suptake_sr_simp_nf*(2*np.pi*r_root)), "m", linestyle = linestyle_steadyrate, label = "steady rate simp")
-#ax1[0].plot(simtimes, abs(suptake_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
-#ax1[0].plot(simtimes, abs(suptake_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
+if showss:
+    ax1[0].plot(simtimes, abs(suptake_sr_nf), "g", linestyle = linestyle_dumux, label = "steady rate")
+    ax1[0].plot(simtimes, abs(suptake_ss_nf), "y", linestyle = linestyle_dumux, label = "steady state")
 
 
 ax1[1].plot(simtimes, abs(suptake_dumux_d), "m", linestyle = linestyle_dumux, label = "dumux")
@@ -1140,8 +1163,9 @@ for i in range(1):
     ax_0.plot(CC, water_steadyrate_nf, "b", linestyle = linestyle_steadyrate, label = "water_sr")
     ax_1.plot(CC, solute_dumux_nf, "m", linestyle = linestyle_dumux, label = "solute_dumux")
     ax_1.plot(CC, solutes_sr_simp_nf, "m", linestyle = linestyle_steadyrate, label = "solute_sr_simp")
-    # ax_1.plot(CC, solutes_sr_nf, "g", linestyle = linestyle_steadyrate, label = "solute_sr")
-    # ax_1.plot(CC, solutes_ss_nf, "y", linestyle = linestyle_steadyrate, label = "solute_ss")
+    if showss:
+        ax_1.plot(CC, solutes_sr_nf, "g", linestyle = linestyle_steadyrate, label = "solute_sr")
+        ax_1.plot(CC, solutes_ss_nf, "y", linestyle = linestyle_steadyrate, label = "solute_ss")
     #ax_1.plot(CC, solutes_u_nf, "r", linestyle = linestyle_dumux, label = "solute_u")
     
     print("Compare steady rate and simplified", solutes_sr_nf, solutes_sr_simp_nf)

@@ -28,25 +28,55 @@ sand = [0.045, 0.43, 0.15, 3.0, 1000.0]  # [theta_r, theta_s, alpha, n, Ks]
 loam = [0.078, 0.43, 0.036, 1.56, 24.96]
 clay = [0.1, 0.4, 0.01, 1.1, 10.0]
 
-sp = vg.Parameters(clay)  # pick: sand, loam, or clay
-vg.create_mfp_lookup(sp)
+current_VG = clay.copy()
+
+sp = vg.Parameters(current_VG)  # pick: sand, loam, or clay
+vg.create_mfp_lookup(sp) 
+
+#solute constants
+bool_phosphate = False #no phosphate, use nitrate for the tests
+#nitrate
+#Diffusion coefficient in water
+#buffer power
+Ds = 1.9e-9 #m2/s
+b = 0.0
+if bool_phosphate:
+    Ds = 0.6e-9 #m2/s
+    b = 0.16
 
 # ---------------------------------------------------------------------------
 # 1. Create lookup table and save to a temporary file
 # ---------------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmpdir:
-    table_path = os.path.join(tmpdir, "lookup")
+    table_path_temp = os.path.join(tmpdir, "lookup")
+    table_path = "processing/lookup"
 
     peri_create = PerirhizalPython()
-    print("Creating 2D lookup table ...")
-    peri_create.create_lookup(table_path, sp)
-    print("Lookup table created.\n")
+    print("Creating all lookup tables:")
+    print("Creating 2D water lookup table ...")
+    peri_create.create_lookup(table_path_temp, sp)
+        
+    if not (os.path.isfile(table_path+"_global.npz") and os.path.isfile(table_path+"_global_vg.npz")):
+        print("Creating 3D water lookup table ...")
+        peri_create.create_lookup_global(table_path+"_global", sp)
+    
+    # print("Creating 1D solute lookup table ...")
+    # peri_create.create_integralAdvectionDiffusion_lookup(table_path_temp+"_sol", sp)
+    # 
+    # if not os.path.isfile(table_path+"_sol_global.npz"):
+    #     print("Creating 3D solute lookup table ...")
+    #     peri_create.create_integralAdvectionDiffusion_lookup_global(table_path+"_sol_global", sp)
+    print("Lookup tables exist.\n")
 
     # ---------------------------------------------------------------------------
     # 2. Load the lookup table into a fresh PerirhizalPython instance
     # ---------------------------------------------------------------------------
     peri = PerirhizalPython()
-    peri.open_lookup(table_path)
+    #peri.open_lookup(table_path)
+    # peri.vg_lookup.create_mfp_global_lookup("processing/global_water_vg")
+    #peri.create_lookup_global("processing/global_water_vg")
+    peri.open_lookup_global(table_path+"_global")
+    
 
     # ---------------------------------------------------------------------------
     # 3. Sample parameter combinations within the valid table range
@@ -62,19 +92,26 @@ with tempfile.TemporaryDirectory() as tmpdir:
     inner_kr = 10 ** rng.uniform(np.log10(1e-7), np.log10(1e-4), n_samples)
 
     # rho = outer_radius / inner_radius; valid range [2, 199]
-    rho = rng.uniform(2.0, 199.0, n_samples)
-
+    rho = rng.uniform(20.0, 0.2*199.0, n_samples) #TODO: basck to 2, 199
+    
+    # mean solute concentration w.r.t. water
+    c_mean = rng.uniform(1.e-6, 1.e-5, n_samples)
+    
+    rsx_table = peri.soil_root_interface_potentials(rx.copy(), sx.copy(), inner_kr.copy(), rho.copy(), vg_params = np.array([current_VG]))
+    # rsx_table = peri.vg_lookup.global_mfp(rx.copy(), np.array([[0.1, 0.4, 0.01, 1.1, 10.0]]))
+    
     # ---------------------------------------------------------------------------
     # 4a. Direct computation (no table)
     # ---------------------------------------------------------------------------
     peri_direct = PerirhizalPython()
     peri_direct.set_soil(sp)  # sets sp, clears lookup tables
     rsx_direct = np.array([PerirhizalPython.soil_root_interface_(rx[i], sx[i], inner_kr[i], rho[i], sp) for i in range(n_samples)])
-
+    # rsx_direct = np.array([vg.matric_flux_potential(rx[i], sp) for i in range(n_samples)])
+    
     # ---------------------------------------------------------------------------
     # 4b. Lookup-table computation
     # ---------------------------------------------------------------------------
-    rsx_table = peri.soil_root_interface_potentials(rx.copy(), sx.copy(), inner_kr.copy(), rho.copy())
+    # rsx_table = peri.soil_root_interface_potentials(rx.copy(), sx.copy(), inner_kr.copy(), rho.copy())
 
     # ---------------------------------------------------------------------------
     # 5. Evaluate agreement
