@@ -207,8 +207,8 @@ class global_lookup:
         if verbose:
             print("initializing general mfp look up tables")
             
-        h_int = [-15000.0, -0.1]
-        vg_m_int = [0.1,1.5]
+        h_int = [-15000.0*1.0, -0.1*0.01] # the factor 0.01 stems from differences in alpha as here alpha/alpha0*h is inputed, assume 0.01<alpha/alpha0<=1
+        vg_m_int = [0.01,0.99]
         mfp_simp_int = [1.0e-9, 500]
         
         h_n = 200
@@ -224,15 +224,15 @@ class global_lookup:
         
         for i, vg_m in enumerate(vg_m_):
             # create a dummy van Genuchten parameter set
-            sp_dummy = Parameters([0,0.4,self.alpha_0,1./(1.-vg_m),1])
-            max_mfp = matric_flux_potential(-0.1, sp_dummy)
+            sp_dummy = Parameters([0.1,0.4,self.alpha_0,1./(1.-vg_m),1.])
+            max_mfp = sp_dummy.alpha/(sp_dummy.Ksat*self.alpha_0)*matric_flux_potential(-0.1, sp_dummy)
             for j, h in enumerate(h_):
-                mfp_values[j, i] = matric_flux_potential(h, sp_dummy)
+                mfp_values[j, i] = sp_dummy.alpha/(sp_dummy.Ksat*self.alpha_0)*matric_flux_potential(h, sp_dummy)#sp_dummy.alpha/(sp_dummy.Ksat*self.alpha_0)*matric_flux_potential(h, sp_dummy)
             for k, mfp_simp in enumerate(mfp_simp_):
                 if  max_mfp <= mfp_simp:
                     imfp_values[k, i] = -0.1
                 else:
-                    imfp_values[k, i] = matric_potential_mfp(mfp_simp, sp_dummy)
+                    imfp_values[k, i] = matric_potential_mfp(sp_dummy.Ksat*self.alpha_0/sp_dummy.alpha*mfp_simp, sp_dummy)
         self.global_mfp_red = RegularGridInterpolator((h_, vg_m_), mfp_values)  # method = "nearest" fill_value = None , bounds_error=False
         self.global_imfp = RegularGridInterpolator((mfp_simp_, vg_m_), imfp_values)
         
@@ -247,26 +247,32 @@ class global_lookup:
         This method returns the mfp for arbitrary van genuchten parameters
         h_             : array of size n_inputs containing the water potential in cm
         vg_parameters_ : array of size (n_inputs,5) containing the 5 van Genuchten parameters in each line. 
-        A single van Genuchten parameter set (array size [1,5]) is also allowed.
+        A single van Genuchten parameter set (array size [1,5]) is also allowed. In that case h_ is a single number
         """
+        
         
         if not self.global_mfp_red:
             print("Error in file van_genuchten.py, the lookup table global_mfp needs to be constructed before using the method global_mfp.")
         
-        different_vg = False # are there different van Genuchten parameters?
+        #different_vg = False # are there different van Genuchten parameters?
+        # print("h_", h_)
+        # print("h interval", np.min(h_), np.max(h_), np.min(vg_parameters_[0,2]/self.alpha_0*h_), np.max(vg_parameters_[0,2]/self.alpha_0*h_[:])) 
+        # print("m interval",  1-1/vg_parameters_[0,3], vg_parameters_[0,3]) 
         if np.size(vg_parameters_,axis = 0)==1:
-            different_vg = False
+            #print("Something happened I guess", vg_parameters_[0,2],vg_parameters_[0,3], 1-1/vg_parameters_[0,3],vg_parameters_[0,4])
+            #different_vg = False
             #mfp_func = lambda i: vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((h_[i],1-1/vg_parameters_[0,3])) #Ksat * alpha_0/alpha *mfp_red
-            mfp = np.array(vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((h_[:],1-1/vg_parameters_[0,3])))
+            mfp = np.array(vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((vg_parameters_[0,2]/self.alpha_0*h_,1-1/vg_parameters_[0,3])))
+            # print("Something happened I guess", h_[1],mfp[1], vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red(([vg_parameters_[0,2]/self.alpha_0*h_[1]],1-1/vg_parameters_[0,3])), matric_flux_potential(h_[1], Parameters(vg_parameters_[0,:])))
         else:
             assert len(h_) == np.size(vg_parameters_,0), "h_ and vg_parameters_ must have the same length"
             #mfp_func = lambda i: vg_parameters_[i,4]*self.alpha_0/vg_parameters_[i,2]*self.global_mfp_red((h_[i],1-1/vg_parameters_[i,3]))
-            mfp = np.array(vg_parameters_[:,4]*self.alpha_0/vg_parameters_[:,2]*self.global_mfp_red((h_[:],1-1/vg_parameters_[:,3])))
+            mfp = np.array(vg_parameters_[:,4]*self.alpha_0/vg_parameters_[:,2]*self.global_mfp_red((vg_parameters_[:,2]/self.alpha_0*h_[:],1-1/vg_parameters_[:,3])))
         
-        n_inputs = len(h_)
+        #n_inputs = len(h_)
         #mfp = np.zeros(n_inputs)
         #mfp = np.array([mfp_func(i) for i in range(n_inputs)])
-        
+        # print("outputs?", h_[1:9], mfp[1:9])
         return mfp
     
     def global_imfp_(self, mfp_, vg_parameters_):
@@ -274,7 +280,7 @@ class global_lookup:
         This method returns the mfp for arbitrary van genuchten parameters
         mfp_           : array of size n_inputs containing the matrix flux potential in cm2/d
         vg_parameters_ : array of size (n_inputs,5) containing the 5 van Genuchten parameters in each line. 
-        A single van Genuchten parameter set (array size [5]) is also allowed.
+        A single van Genuchten parameter set (array size [1,5]) is also allowed.
         """
         
         if not self.global_imfp:

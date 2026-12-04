@@ -161,9 +161,11 @@ class PerirhizalPython(Perirhizal):
                 else:
                      print("The size of the van Genuchten parameters does not match either 1 or the number of rx. File Perirhizal.py")
         
-        np.clip(rx,-14999,-1)
-        np.clip(sx,-14999,-1)
+        rx = np.clip(rx,-14999,-1)
+        sx = np.clip(sx,-14999,-1)
+        rho = np.clip(rho,2,200)
         
+        mask = rx > sx
         
         if different_vg:
             if multiple_vg:
@@ -173,7 +175,7 @@ class PerirhizalPython(Perirhizal):
                     rsx = np.array([PerirhizalPython.soil_root_interface_(rx[i], sx[i], inner_kr[i], rho[i], None, alt_vg = vg.Parameters(vg_params[i,:])) for i in range(0, len(rx))]) 
             else:
                 if self.lookup_table_global:
-                    rsx = self.soil_root_interface_potentials_table_global(rx, sx, inner_kr, rho, None, alt_vg = vg_params)
+                    rsx = self.soil_root_interface_potentials_table_global(rx, sx, inner_kr, rho, vg_params)
                 else:
                     different_sp = vg.Parameters(vg_params[0,:])
                     rsx = np.array([PerirhizalPython.soil_root_interface_(rx[i], sx[i], inner_kr[i], rho[i], different_sp) for i in range(0, len(rx))]) 
@@ -185,6 +187,8 @@ class PerirhizalPython(Perirhizal):
                     rsx = self.soil_root_interface_potentials_table_global(rx, sx, inner_kr, rho, np.array([[self.sp.theta_R,self.sp.theta_S,self.sp.alpha,self.sp.n,self.sp.Ksat]]))
                 else:
                     rsx = np.array([PerirhizalPython.soil_root_interface_(rx[i], sx[i], inner_kr[i], rho[i], self.sp) for i in range(0, len(rx))]) 
+        
+        rsx[mask]=sx[mask]
         
         return rsx
 
@@ -241,7 +245,7 @@ class PerirhizalPython(Perirhizal):
         rsx = root_scalar(fun, method="brentq", bracket=[x_int[0], x_int[1]])
         return rsx.root
     
-    @staticmethod
+    #@staticmethod
     def soil_root_interface_global_(self, inner_kr_b, base_mfp, vg_m):
         """
         finds matric potential at the soil root interface for as single segment
@@ -260,13 +264,23 @@ class PerirhizalPython(Perirhizal):
         """
         
         
-        
-        fun = lambda x: self.lookup_global_mfp((vg_m, x)) + inner_kr_b * x +base_mfp
-        x_int = [-15990.0,-0.1] # interval for search, get closer to 0 as x = h_sr * alpha / alpha_0, alpha / alpha_0 <= 1
+        # vg_params = np.zeros((1,5))
+        # print(vg_params)
+        # vg_params[0,0] = 0.0
+        # vg_params[0,1] = 0.4
+        # vg_params[0,2] = 0.1
+        # vg_params[0,3] = 1-1/vg_m
+        # vg_params[0,4] = 1.0
+        # #vg_params[0,0:4]=[0,0.4,0.1,1-1/vg_m,1.0]
+        vg_params = np.array([[0,0.4,self.alpha_0,1/(1-vg_m),1.0]])
+        # print("vg_params",vg_params, vg_params[0,2]/(self.alpha_0*vg_params[0,4])*self.vg_lookup.global_mfp([-10000], vg_params) - inner_kr_b * 10000 +base_mfp)
+        fun = lambda x: vg_params[0,2]/(self.alpha_0*vg_params[0,4])*self.vg_lookup.global_mfp(np.array([x]), vg_params)[0] + inner_kr_b * x +base_mfp
+        x_int = [-14990.0,-0.1] # interval for search, get closer to 0 as x = h_sr * alpha / alpha_0, alpha / alpha_0 <= 1
         if fun(x_int[0])> 0:
             return x_int[0]
         if fun(x_int[1])< 0:
             return x_int[1]
+        # print("fvalues", fun(np.array([-100.0])), fun(-15000), fun(-0.1))
         rsx = root_scalar(fun, method="brentq", bracket=[x_int[0], x_int[1]])
         return rsx.root
     
@@ -406,9 +420,9 @@ class PerirhizalPython(Perirhizal):
             scaling2 = Ds[i] / Ds0 # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
             scaling = math.sqrt(scaling2)**2
             
-            Phi_2[i] = np.clip(Phi_2[i] * (scaling/r_prhiz[i])**2,-1.0e-1,-1.0e-7)
+            Phi_2[i] = np.clip(Phi_2[i] * (scaling)**2,-1.0e-1,-1.0e-7)
             Phi_1[i] = np.clip(Phi_1[i],1.0e-7,1.0e-1)
-            Phi_0[i] = np.clip(Phi_0[i] + Phi_1[i] * np.log(scaling/r_prhiz[i]),1.0e-3,1.e1)
+            Phi_0[i] = np.clip(Phi_0[i] + Phi_1[i] * np.log(scaling),1.0e-3,1.e1)
             #Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0  
             #waterpotential_func = lambda r : vg.fast_imfp[sp](Phi(r))
             #watercontent_func = lambda r : vg.water_content(waterpotential_func(r),sp)
@@ -1210,12 +1224,12 @@ class PerirhizalPython(Perirhizal):
 
         
         # intervals for all inputs
-        rx_int_abs = [0.1, 16000.0] #absolute values for logarithmic scaling
-        sx_int_abs = [0.09, 16000.0]
+        rx_int_abs = [0.1*0.01, 15000.0*1.0] #absolute values for logarithmic scaling
+        sx_int_abs = [0.09*0.01, 15000.0*1.0] #alpha/alpha0*h is inputed, assume 0.01<alpha/alpha0<=1
         akr_int = [1.0e-7,1.0e-4]
         rho_int = [2.0,200.0]
-        vg_m_int = [0.1,1.5]
-        vg_Ks_int = [1.0,100.0]
+        vg_m_int = [0.01,0.99]
+        vg_Ks_int = [1.0,10000.0]
         vg_alpha_int = [0.01,0.3]
         
         #the lookup table only needs 2 inputs from combinations of the 4 general inputs
@@ -1232,15 +1246,15 @@ class PerirhizalPython(Perirhizal):
         
         interface_vg = np.zeros((vg_m_n,sx_n))
         
-        #construct a smaller lookup table for the simplified matrix flux potential
-        print("Creating a general lookup table for the matrix flux potential")
-        for i, vg_m in enumerate(vg_m_):
-            print(i, " / ", vg_m_n)
-            sp_dummy = vg.Parameters([0.1,0.4,self.alpha_0,1./(1.-vg_m),1.0])
-            vg.create_mfp_lookup(sp_dummy, verbose=False)
-            for j, sx in enumerate(sx_):
-                interface_vg[i, j] = vg.matric_flux_potential(sx, sp_dummy)
-        self.lookup_global_mfp = RegularGridInterpolator((vg_m_, sx_), interface_vg)        
+        # #construct a smaller lookup table for the simplified matrix flux potential
+        # print("Creating a general lookup table for the matrix flux potential")
+        # for i, vg_m in enumerate(vg_m_):
+        #     print(i, " / ", vg_m_n)
+        #     sp_dummy = vg.Parameters([0.1,0.4,self.alpha_0,1./(1.-vg_m),1.0])
+        #     vg.create_mfp_lookup(sp_dummy, verbose=False)
+        #     for j, sx in enumerate(sx_):
+        #         interface_vg[i, j] = vg.matric_flux_potential(sx, sp_dummy)
+        # self.lookup_global_mfp = RegularGridInterpolator((vg_m_, sx_), interface_vg)        
 
 
         inner_kr_bn = 200
@@ -1252,10 +1266,19 @@ class PerirhizalPython(Perirhizal):
         base_mfp_n_2 = 100
         base_mfp_n = base_mfp_n_1 + base_mfp_n_2
         #base_mfp_int are negative and positive
-        base_mfp_int = [inner_kr_b_abs_int[0]*(-(-rx_int_abs[0]) * vg_alpha_int[0]/self.alpha_0) - self.lookup_global_mfp((vg_m_int[1],min(-sx_int_abs[0] * vg_alpha_int[0]/self.alpha_0,-1))), inner_kr_b_abs_int[1]*(-(-rx_int_abs[1]) *vg_alpha_int[1]/self.alpha_0) -self.lookup_global_mfp((vg_m_int[0],-sx_int_abs[1] * vg_alpha_int[1]/self.alpha_0))] 
+        base_mfp_int = [0,1]
+        vg_parameters_0 = np.array([[0, 0.4, self.alpha_0, 1/(1-vg_m_int[0]), 1]])
+        vg_parameters_1 = np.array([[0, 0.4, self.alpha_0, 1/(1-vg_m_int[1]), 1]])
+        base_mfp_int[0]=-inner_kr_b_abs_int[0]*(-rx_int_abs[0]) * vg_alpha_int[0]/self.alpha_0 - 500#vg_alpha_int[1]/(self.alpha_0*vg_Ks_int[0])*self.vg_lookup.global_mfp(np.array([min(-sx_int_abs[0] * vg_alpha_int[0]/self.alpha_0,-1)]),vg_parameters_0)
+        base_mfp_int[1]=-inner_kr_b_abs_int[1]*(-rx_int_abs[1]) * vg_alpha_int[1]/self.alpha_0 - 0.01#vg_alpha_int[0]/(self.alpha_0*vg_Ks_int[1])*self.vg_lookup.global_mfp(np.array([min(-sx_int_abs[1] * vg_alpha_int[1]/self.alpha_0,-1)]),vg_parameters_1)
+        base_mfp_int[0]=-1
+        base_mfp_int[1]=1
         base_mfp_interval1= -np.logspace(np.log10(-base_mfp_int[0]), np.log10(1.0e-9), base_mfp_n_1)
         base_mfp_interval2= np.logspace(np.log10(1.0e-9), np.log10(base_mfp_int[1]), base_mfp_n_2)
-        base_mfp_ = np.concatenate((base_mfp_interval1,base_mfp_interval2))
+        base_mfp_ = np.concatenate([base_mfp_interval1,base_mfp_interval2])
+        base_mfp_ = np.squeeze(base_mfp_)
+        # print("base_mfp_",base_mfp_int)
+        # print("base mfp", base_mfp_)
         
         interface = np.zeros((vg_m_n,inner_kr_bn,base_mfp_n))
         
@@ -1266,6 +1289,7 @@ class PerirhizalPython(Perirhizal):
             print(i, " / ", vg_m_n)
             for j, inner_kr_b in enumerate(inner_kr_b_):
                 for k, base_mfp in enumerate(base_mfp_):
+                    # print("global ingredients", inner_kr_b, base_mfp, vg_m)
                     interface[i, j, k] = PerirhizalPython.soil_root_interface_global_(self, inner_kr_b, base_mfp, vg_m)
         np.savez(filename, interface=interface, interface_vg=interface_vg, vg_m_=vg_m_, inner_kr_b_=inner_kr_b_, base_mfp_=base_mfp_, sx_=sx_, soil=list(dummy_sp))
         self.lookup_table_global = RegularGridInterpolator((vg_m_, inner_kr_b_, base_mfp_), interface)
@@ -1522,17 +1546,25 @@ class PerirhizalPython(Perirhizal):
             
             #compute two inputs for the lookup table
             rho = np.array(rho_)
+            rho = np.clip(rho,1,200)
             rho2 = np.multiply(rho,rho)
             b = 2 * (rho2 - 1) / (1 - 0.53 * 0.53 * rho2 + 2 * rho2 * (np.log(rho) + np.log(0.53)))  # Vanderborgth et al. 2023, Eqn [8]
             #inner_kr_b = np.divide(inner_kr_,self.sp.Ksat*b)
             inner_kr_b = np.divide(inner_kr_,vg_params[:,4]*b)
             #base_mfp = - ( inner_kr_b * rx * self.sp.alpha / self.alpha_0 + self.lookup_global_mfp((self.sp.m,sx*self.sp.alpha/self.alpha_0)))
-            base_mfp = - ( inner_kr_b * rx * vg_params[:,2] / self.alpha_0 + self.vg_lookup.global_mfp(sx,vg_params))
+            base_mfp = - ( inner_kr_b * rx * vg_params[:,2] / self.alpha_0 + vg_params[:,2]/(vg_params[:,4]*self.alpha_0)*self.vg_lookup.global_mfp(sx,vg_params))
+            
+            # indices = np.array([0,100,200,300,400,500,600,700,800,900,1000])
+            # temp = indices.copy()
+            # print("temp1")
+            # for i, ind in enumerate(indices):
+            #     temp[i] = self.soil_root_interface_global_(inner_kr_b[ind],base_mfp[ind],1-1/vg_params[ind,3])*self.alpha_0/vg_params[ind,2]
             #lookup table
+            print("interval mfp", np.min(base_mfp), np.max(base_mfp))
             if np.size(vg_params,axis = 0)==1:
-                rsx = np.array(self.lookup_table_global((1-1/vg_params[0,3], inner_kr_b[:], base_mfp[:])))*self.alpha_0/vg_params[0,2]
+                rsx = self.lookup_table_global((1-1/vg_params[0,3], inner_kr_b[:], base_mfp[:]))*self.alpha_0/vg_params[0,2]
             else:
-                rsx = np.array(self.lookup_table_global((1-1/vg_params[:,3], inner_kr_b[:], base_mfp[:])))*self.alpha_0/vg_params[:,2]
+                rsx = self.lookup_table_global((1-1/vg_params[:,3], inner_kr_b[:], base_mfp[:]))*self.alpha_0/vg_params[:,2]
             rsx[mask] = sx[mask]  # if inner_kr is zero, there is no flow, and the interface potential is the same as the soil potential
         except:
             if np.max(rx) > 0:
