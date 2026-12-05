@@ -13,7 +13,9 @@ Methodenteil schreiben lässt. Die technische Bedienung steht in `README.md` (en
 > vergleichbar: **Phase 0, Langzeittest, Morris, Inokulum-Morris und Kalibrierung müssen neu laufen.** Neue Designs haben
 > neue Lauf-IDs (`p0v5_*`, `m4_*`, `inoc5_*`) und die Spalte `factor_set = v3`, damit alte Läufe mit gleicher ID nicht
 > stillschweigend wiederverwendet werden. Die erste Morris-Runde bleibt mit ihrer alten Faktorliste (`FACTORS_V1`)
-> auswertbar.
+> auswertbar. Die zweite Morris-Runde (`m5_*`, `factor_set = v4`) hält die Schichtdicke wie die Kalibrierung fest bei
+> 0,02 cm: In `m4` lief sie als Faktor teils bei 50 µm (unter der halben Segmentlänge, numerisches Artefakt, 42 % ohne t*)
+> und bei 1 mm (außerhalb des quasi-2D-Cellophans).
 
 > [!important] Automatischer Ablauf mit Gate
 > `submit_all.sh` reicht Smoke-Test, Phase 0 und Langzeittest (150 h) ein. Danach prüft `phase0_gate.py` die Ergebnisse:
@@ -301,7 +303,7 @@ Im Dummy-Test an 265 von 280 Punkten definiert.
 |---|---|---|
 | R_v, B_v | 0.432–0.72 cm/d | 180–300 µm/h (Oyarte Galvez) |
 | R_hlt | 4–12.5 d | 4–12.5 d (Schnepf 2016/2008) |
-| R_lmax | 1.5–5 cm | schwach |
+| R_lmax | 2–5 cm (m4: 1.5–5) | schwach |
 | R_ln (= lb) | 0.05–0.6 cm, log | 0.1–0.6 cm |
 | R_theta, B_theta | 40–100° | schwach (Winkel sind Ziele) |
 | R_tropismN | 1–8 | schwach (Persistenzlänge ist Ziel) |

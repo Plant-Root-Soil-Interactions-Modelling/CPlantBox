@@ -93,8 +93,10 @@ PARAMETERS: list[Factor] = [
     Factor("R_v", (RUNNER,), "v", 0.432, 0.72, prior=(0.432, 0.72), calibrate=True, source=V_SOURCE),
     Factor("R_hlt", (RUNNER,), "hlt", 4.0, 12.5, prior=(4.0, 12.5), calibrate=True,
            source="SA range Schnepf 2016 4–10 d, death rates Schnepf 2008 4–12.5 d; range = prior"),
-    Factor("R_lmax", (RUNNER,), "lmax", 1.5, 5.0, calibrate=True,
-           source="not in the literature; estimate v × lifetime (≈ 1.3–5.4 cm)"),
+    Factor("R_lmax", (RUNNER,), "lmax", 2.0, 5.0, calibrate=True,
+           source="not in the literature; estimate v × lifetime (1.7–9 cm with the R_v, R_hlt ranges), runner persistence "
+                  "≥ 10 cm (Oyarte Galvez 2025, Ext. Data Fig. 11a); lower bound 2 cm (m4: 1.5 cm, 37 % without t* at "
+                  "the lowest level)"),
     Factor("R_ln", (RUNNER,), "ln", 0.05, 0.6, log=True, also=("lb",), prior=(0.1, 0.6), calibrate=True,
            source="~1 mm (Giovannetti, in Schnepf 2008) to ~6 mm new growing tips (Oyarte Galvez 2025); lb coupled to ln"),
     Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
@@ -156,8 +158,11 @@ SA_GEOMETRY: list[Factor] = [
 ]
 
 FACTORS_V2: list[Factor] = PARAMETERS + SA_ONLY
-FACTORS: list[Factor] = PARAMETERS + SA_ONLY + SA_GEOMETRY
-FACTOR_SET = "v3"   # stored in every new design (column factor_set); designs without it use FACTORS_V1
+FACTORS_V3: list[Factor] = PARAMETERS + SA_ONLY + SA_GEOMETRY
+# v4: SA in the petri dish geometry as the calibration, hyphae_layer fixed at HYPHAE_LAYER (the m4 round with the layer as
+# factor partly ran at 50 µm, below half the segment length dx, and at 1 mm, outside the quasi-2D cellophane)
+FACTORS: list[Factor] = PARAMETERS + SA_ONLY
+FACTOR_SET = "v4"   # stored in every new design (column factor_set); designs without it use FACTORS_V1
 
 # --------------------------------------------------------------------------
 # FACTORS_V1: the factors of the first Morris round (13), kept so that its runs can still be evaluated and resubmitted
@@ -220,9 +225,9 @@ STATE_OUTPUTS = ["wait_days", "n_crossings_tstar", "influx_tstar", "frozen_share
 
 
 def factor_set(name):
-    """Factor list of a design: "v3" (FACTORS with hyphae_layer, default of new designs), "v2" (without it) or "v1"
-    (first Morris round)."""
-    return {"v1": FACTORS_V1, "v2": FACTORS_V2, "v3": FACTORS}[name]
+    """Factor list of a design: "v4" (FACTORS, layer fixed, default of new designs), "v3" (with hyphae_layer as factor),
+    "v2" (without it, same factors as v4) or "v1" (first Morris round)."""
+    return {"v1": FACTORS_V1, "v2": FACTORS_V2, "v3": FACTORS_V3, "v4": FACTORS}[name]
 
 
 # Parameters that are NEVER varied (documentation / checks only)

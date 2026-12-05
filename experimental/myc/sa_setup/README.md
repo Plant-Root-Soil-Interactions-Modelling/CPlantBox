@@ -137,7 +137,7 @@ geometry: set `SAVE_VTP = True` for that.
 
 | Group | Parameters | Range |
 |---|---|---|
-| Runner (subType 1) | `R_v`, `R_hlt`, `R_lmax`, `R_ln` (lb = ln), `R_theta`, `R_tropismN`, `R_succ_BAS`, `R_a` | v 0.432–0.72 cm/d, hlt 4–10 d, lmax 1.5–5 cm, ln 0.05–0.6 cm (log), θ 50–80°, tropismN 1–8, BAS share of the laterals 0.5–0.95, radius 10–100 µm (log) |
+| Runner (subType 1) | `R_v`, `R_hlt`, `R_lmax`, `R_ln` (lb = ln), `R_theta`, `R_tropismN`, `R_succ_BAS`, `R_a` | v 0.432–0.72 cm/d, hlt 4–10 d, lmax 2–5 cm (m4: 1.5–5), ln 0.05–0.6 cm (log), θ 50–80°, tropismN 1–8, BAS share of the laterals 0.5–0.95, radius 10–100 µm (log) |
 | BAS (subType 2) | `B_v`, `B_b`, `B_hlt`, `B_theta`, `B_tropismN`, `B_a`, `B_lmax` | v as runner, b 0.3–2 /d (log), hlt 3–12 d, θ 50–80°, tropismN 0.5–4, radius 0.5–50 µm (log), lmax 0.01–0.1 cm (log) |
 | shared | `ana`, `distTH`, `ana_L_scale` | 0.5–1, 0.005–0.03 cm (log), anaMinDist factor 1.5–6 on the derived value (log, nominal 3) |
 | SA only | `v_cv`, `cv_scale`, `R_b_ctrl` | CV of v 0.15–0.40, all other dev × 0.5–2 (log), control (b of the runners, no effect with b_prob = 0) |
@@ -153,7 +153,9 @@ get stuck in it below the layer (x < b/2, outside the rings, not in the ring out
 
 **First Morris round:** its 13 factors are kept as `config.FACTORS_V1`. Designs without the column `factor_set` (first
 round) are run and evaluated with them, so its runs stay usable (e.g. `--eval-only` for the pooled targets). New designs
-store `factor_set = v3` (v2: without `hyphae_layer`) and have new run_ids (`p0v5_*`, `m4_*`, `inoc5_*`): the nominal
+store `factor_set = v3` (v2: without `hyphae_layer`) and have new run_ids (`p0v5_*`, `m4_*`, `inoc5_*`). The second
+Morris round (`m5_*`, `factor_set = v4`) keeps the layer fixed at `HYPHAE_LAYER` = 0.02 cm as the calibration: in `m4` the
+layer partly ran at 50 µm (below half the segment length) and 1 mm (outside the quasi-2D cellophane). The nominal
 model changed (anaMinDist 3 × derived; 120 h after t*; layer 0.02 cm).
 
 **Order (B14):** Phase 0 (noise, dx, dt, layer, anaMinDist) and the long test -> fix the numerics; Morris (and the

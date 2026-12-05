@@ -161,8 +161,8 @@ def morris_design(tag, trajectories, R, seed_offset, prefix):
 
 def phase1_morris():
     # parameter list v3: own run_ids and seeds, the first round used "m" and 100_000; "m3": 120 h, ana_L_scale nominal 3;
-    # "m4": hyphae_layer nominal 0.02 cm and factor
-    morris_design("morris", config.MORRIS_TRAJECTORIES, config.MORRIS_REPLICATES, 500_000, "m4")
+    # "m4": hyphae_layer nominal 0.02 cm and factor; "m5": factor set v4, layer fixed at 0.02 cm (own seeds)
+    morris_design("morris", config.MORRIS_TRAJECTORIES, config.MORRIS_REPLICATES, 700_000, "m5")
 
 
 def inoculum_morris():

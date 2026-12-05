@@ -45,7 +45,7 @@ def main():
                 problems.append(f"{f.name}: shared factor, but different nominal values {vals}")
 
     # the nominal of the layer factor is the default layer of model_hook.simulate (runs without the factor, calibration)
-    lay = next((f for f in config.FACTORS if f.name == "hyphae_layer"), None)
+    lay = next((f for f in config.SA_GEOMETRY if f.name == "hyphae_layer"), None)
     if lay is not None and abs(lay.nominal - config.HYPHAE_LAYER) > 1e-12:
         problems.append(f"hyphae_layer: nominal {lay.nominal} != config.HYPHAE_LAYER {config.HYPHAE_LAYER}")
 
