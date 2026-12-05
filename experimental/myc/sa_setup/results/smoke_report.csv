@@ -1,3 +1,0 @@
-run_id,point,quick,sim_status,sim_h,problems,warnings,wait_days,n_cols,hours_after_tstar,root_eff_E_rel,nan_outputs,total_h,peak_mem_gb
-smoke_high,high,False,ok,0.016749999999999998,,,13.499999999999979,121,119.932307692307,0.03990534550337765,encounter_C@120h,0.0170949168337716,0.17229461669921875
-smoke_nominal,nominal,False,ok,2.048,,,8.499999999999943,121,120.19483478195019,0.6786357449994677,front_position@120h,2.0480791529019675,0.88311767578125
