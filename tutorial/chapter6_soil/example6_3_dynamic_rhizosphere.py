@@ -66,7 +66,7 @@ s.setVGParameters([soil])  # |\label{l63:soil_end}|
 
 # Inital conditions |\label{l63:ic_start}|
 s.setHomogeneousIC(-100.0)  # hPa homogeneous pressure head
-nitrate_initial_values = 5.0e-3 / soil[1]  # concentration in the soil to concentration in the water phase (g L-1)
+nitrate_initial_values = 1.32e-5  # concentration in the water phase (g cm-3 = mass fraction), i.e. 0.0132 g L-1
 s.setICZ_solute(nitrate_initial_values)  # step-wise function, ascending order  # |\label{l63:ic_end}|
 
 # Boundary conditions |\label{l63:bc_start}|
@@ -74,7 +74,7 @@ rs_uptake_Wmax = 1.0  # (cm day-1)
 s.setOuterBC("fluxCyl", 0.0)  #  Neumann boundary condition (cm day-1)
 s.setInnerBC("fluxCyl", 0.0)  # |\label{l63:bc_end}|
 
-rs_uptake_Vmax = 2.7e-6  # (g cm-2 day-1), Roose and Kirk (2009) # |\label{l63:MM_start}|
+rs_uptake_Vmax = 1.5e-5  # (g cm-2 day-1) # |\label{l63:MM_start}|
 rs_uptake_km = 3.1e-6  # (g cm-3), Roose and Kirk (2009)
 s.setInnerBC_solute(8)  # Michaelis Menten uptake
 s.setParameter("RootSystem.Uptake.Vmax", s.dumux_str(rs_uptake_Vmax))  # active uptake parameters
@@ -87,7 +87,7 @@ s.setParameter("Newton.MaxAbsoluteResidual", "1.e-10")
 s.setParameter("Newton.SatisfyResidualAndShiftCriterion", "True")
 s.setParameter("Newton.EnableChop", "True")
 s.setParameter("Component.MolarMass", "6.2e-2")  # (kg mol-1)
-s.setParameter("Component.LiquidDiffusionCoefficient", "1.9e-9")  # (m2 s-1)
+s.setParameter("Component.LiquidDiffusionCoefficient", "1.0e-9")  # (m2 s-1)
 # s.setParameter("liquidPhase.constantDensity", "True")
 s.initializeProblem()
 wilting_point = -10000
