@@ -109,6 +109,14 @@ area) and compares all ring-dependent outputs, per run (SA) and pooled (calibrat
 To repeat a step by hand, e.g. after changes to the analysis:
 `sbatch sa_run.sbatch analyze_morris.py`.
 
+**Second Morris evaluation, elementary effects per step:** `sbatch sa_run.sbatch analyze_morris_steps.py`.
+`analyze_morris.py` (SALib) only uses trajectories whose k+1 points all have a result; with failed runs at single points
+few or none stay complete (m5: none for alpha/beta). This script uses every step whose two points are defined, writes
+`results/morris_steps_indices.csv` (with `n_ee`, the number of EEs behind each index),
+`morris_steps_calibration_suggestion.csv` and `plots/steps_morris_*.png`; the files of `analyze_morris.py` stay. Without
+missing points both give the same μ* and σ. Steps in the failure corners drop out: μ* then describes the part of the
+factor space where the model gives a result.
+
 If CPlantBox lives elsewhere, set `SA_DIR=/path/to/sa_setup` before `sbatch` or `bash submit_sa.sh`.
 After changes to the sbatch files in the repo, renew the copies in the home directory.
 
