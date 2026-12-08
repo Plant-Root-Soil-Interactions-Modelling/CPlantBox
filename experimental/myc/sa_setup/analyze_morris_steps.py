@@ -134,25 +134,17 @@ def compute():
     return ind
 
 
-TARGETS = ["root_efficiency_rel", "bas_share_image", "L_RH_image", "anastomoses"]
-
-
-def coverage(ind):
-    """Number of EEs per factor for the calibration targets at max(SNAPSHOT_HOURS) (pooled: all times)."""
-    t = max(config.SNAPSHOT_HOURS)
-    sub = ind[(ind.region == "all") & (ind.time == t) & ind.output.isin(config.POOLED_OUTPUTS + TARGETS)]
+def coverage(sub):
+    """Number of EEs per factor for each calibration target (calibrate.TARGETS at its time)."""
     if sub.empty:
         return
-    tab = sub.groupby("output").n_ee.agg(["min", "median", "max"]).astype(int)
-    print(f"\nElementary effects per factor (calibration targets at {t:g} h; complete trajectory: "
-          f"{am.TRAJECTORIES} per factor):")
+    tab = sub.groupby("target").n_ee.agg(["min", "median", "max"]).astype(int)
+    print(f"\nElementary effects per factor (calibration targets; complete trajectory: {am.TRAJECTORIES} per factor):")
     print(tab.to_string())
 
 
-def calibration_suggestion(ind):
-    """As analyze_morris.calibration_suggestion, plus the number of EEs behind each target."""
-    t = max(config.SNAPSHOT_HOURS)
-    sub = ind[(ind.region == "all") & (ind.time == t) & ind.output.isin(config.POOLED_OUTPUTS + TARGETS)]
+def calibration_suggestion(sub):
+    """As analyze_morris.calibration_suggestion (all of calibrate.TARGETS), plus the number of EEs behind each target."""
     if sub.empty:
         return
     rows = []
@@ -170,11 +162,12 @@ def calibration_suggestion(ind):
                      "min_n_ee": int(s.n_ee.min()),
                      "targets": ", ".join(f"{o} ({v:.2f}, n={int(n)}{', thin' if n < THIN_EE else ''})"
                                           for o, v, n in clear.sort_values("mu_star_rel", ascending=False)
-                                          [["output", "mu_star_rel", "n_ee"]].itertuples(index=False))})
+                                          [["target", "mu_star_rel", "n_ee"]].itertuples(index=False))})
     tab = pd.DataFrame(rows)
     tab.to_csv(config.RESULTS_DIR / f"{am.TAG}_steps_calibration_suggestion.csv", index=False)
     print(f"\nSuggestion for the calibration, EEs per step (μ* above the noise threshold and ≥ {am.SUGGEST_REL:.0%} of the "
-          f"largest μ* for a target at {t:g} h;\nwith a literature prior also the μ* scaled to the prior width ≥ "
+          f"largest μ* for a target of calibrate.TARGETS at its time;\nwith a literature prior also the μ* scaled to the "
+          f"prior width ≥ "
           f"{am.SUGGEST_REL:.0%}); n = EEs behind the index, thin: n < {THIN_EE}."
           "\nONLY a suggestion: set calibrate=True/False by hand in config.PARAMETERS.")
     with pd.option_context("display.width", 240, "display.max_colwidth", 120):
@@ -189,7 +182,8 @@ def main():
     for t in sorted(ind.time.unique()):
         am.plot_ranking(ind, t); am.plot_musigma(ind, t)
     am.plot_overview(ind)
-    coverage(ind)
+    targets = am.target_subset(ind) if am.TAG != "inoculum" else ind.iloc[:0]
+    coverage(targets)
     sub = ind[ind.region == "all"]
     top = sub[~sub.in_noise].groupby("factor").mu_star_rel.max().sort_values(ascending=False)
     print("\nFactors above the noise level in at least one output and time,"
@@ -201,7 +195,7 @@ def main():
     if len(ctrl) and ctrl.mu_star.max() > 0:
         print("\nWarning: the control factor has μ* > 0 -> does the b_prob switch work as expected?")
     if am.TAG != "inoculum":
-        calibration_suggestion(ind)
+        calibration_suggestion(targets)
 
 
 if __name__ == "__main__":

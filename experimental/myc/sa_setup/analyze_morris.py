@@ -556,14 +556,32 @@ def main():
 SUGGEST_REL = 0.1   # suggestion "free": μ* above the noise level and at least this share of the largest μ* of a target
 
 
+def calibration_targets():
+    """(output, time) of every target in calibrate.TARGETS: snapshot targets at their hour, the others (wave quantities,
+    pooled targets) at max(SNAPSHOT_HOURS), where the SA stores them. The suggestion looks at exactly these."""
+    import calibrate
+    t_end = float(max(config.SNAPSHOT_HOURS))
+    return sorted({(t.output, float(t.hour) if t.hour is not None else t_end) for t in calibrate.TARGETS})
+
+
+def target_subset(ind):
+    """Rows of `ind` (region "all") for the calibration targets, with a column "target" (output, @hour for time courses)."""
+    pairs = set(calibration_targets())
+    t_end = float(max(config.SNAPSHOT_HOURS))
+    sub = ind[ind.region == "all"]
+    sub = sub[[(o, float(t)) in pairs for o, t in zip(sub.output, sub.time)]].copy()
+    sub["target"] = [o if float(t) == t_end else f"{o}@{float(t):g}h" for o, t in zip(sub.output, sub.time)]
+    missing = sorted({f"{o}@{t:g}h" for o, t in pairs} - {f"{o}@{float(t):g}h" for o, t in zip(sub.output, sub.time)})
+    if missing:
+        print(f"\nCalibration targets without SA output (not in the suggestion): {', '.join(missing)}")
+    return sub
+
+
 def calibration_suggestion(ind):
     """Suggestion (ONLY a suggestion, nothing is changed) which parameters to calibrate (config.PARAMETERS, calibrate=True):
     those whose μ* lies above the noise level and is at least SUGGEST_REL of the largest μ* for at least one calibration
-    target (the pooled outputs and the image graph quantities that are targets, at max(SNAPSHOT_HOURS)). Set calibrate by
-    hand in config.py."""
-    t = max(config.SNAPSHOT_HOURS)
-    targets = config.POOLED_OUTPUTS + ["root_efficiency_rel", "bas_share_image", "L_RH_image", "anastomoses"]
-    sub = ind[(ind.region == "all") & (ind.time == t) & ind.output.isin(targets)]
+    target (all of calibrate.TARGETS, each at its time). Set calibrate by hand in config.py."""
+    sub = target_subset(ind)
     if sub.empty:
         return
     rows = []
@@ -580,11 +598,12 @@ def calibration_suggestion(ind):
                      "max_mu_star_rel": round(float(s.mu_star_rel.max()), 3),
                      "max_mu_star_prior_rel": round(float(s.mu_star_prior_rel.max()), 3) if p.prior else np.nan,
                      "targets": ", ".join(f"{o} ({r:.2f})" for o, r in clear.sort_values("mu_star_rel", ascending=False)
-                                          [["output", "mu_star_rel"]].itertuples(index=False))})
+                                          [["target", "mu_star_rel"]].itertuples(index=False))})
     tab = pd.DataFrame(rows)
     tab.to_csv(config.RESULTS_DIR / "morris_calibration_suggestion.csv", index=False)
     print(f"\nSuggestion for the calibration (μ* above the noise threshold and ≥ {SUGGEST_REL:.0%} of the largest μ* for a "
-          f"target at {t:g} h;\nwith a literature prior also the μ* scaled to the prior width ≥ {SUGGEST_REL:.0%});"
+          f"target of calibrate.TARGETS at its time;\nwith a literature prior also the μ* scaled to the prior width ≥ "
+          f"{SUGGEST_REL:.0%});"
           "\nONLY a suggestion: set calibrate=True/False by hand in config.PARAMETERS. The parameters marked free are also"
           "\nthe candidates for the variance-based (Sobol) step after the calibration")
     with pd.option_context("display.width", 220, "display.max_colwidth", 90):
@@ -602,7 +621,8 @@ def anastomosis_group(sub):
     s = sub[sub.output.isin(["alpha", "anastomoses"]) & sub.factor.isin(ANASTOMOSIS_GROUP)]
     if s.empty:
         return
-    w = s.pivot_table(index="factor", columns="output", values="mu_star").reindex(ANASTOMOSIS_GROUP)
+    w = s.pivot_table(index="factor", columns="target" if "target" in s else "output",
+                      values="mu_star").reindex(ANASTOMOSIS_GROUP)
     ref = w.loc["distTH"] if "distTH" in w.index else None
     print("\nAnastomosis parameters (nearly interchangeable): μ* for the anastomosis targets"
           + (", relative to distTH" if ref is not None else ""))

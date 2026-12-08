@@ -168,7 +168,8 @@ model changed (anaMinDist 3 × derived; 120 h after t*; layer 0.02 cm).
 
 **Order (B14):** Phase 0 (noise, dx, dt, layer, anaMinDist) and the long test -> fix the numerics; Morris (and the
 inoculum Morris) -> `analyze_morris.py` writes `morris_calibration_suggestion.csv` (parameters with μ* above noise for
-a calibration target). **Only a suggestion:** set `calibrate=True/False` in `config.PARAMETERS` by hand, then calibrate.
+a calibration target; the targets are taken from `calibrate.TARGETS`, each at its time, so the suggestion sees the same
+targets as the calibration; until 2026-12 it missed the branch angles, `persistence_length` and `front_tip_speed`). **Only a suggestion:** set `calibrate=True/False` in `config.PARAMETERS` by hand, then calibrate.
 The fixed parameters are listed in `calibration/report.txt`.
 
 ## Rings
