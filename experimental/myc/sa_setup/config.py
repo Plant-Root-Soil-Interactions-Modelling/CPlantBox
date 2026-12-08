@@ -87,35 +87,38 @@ THETA_SRC = ("emergence angle of the model (3D); the measured angles (Oyarte Gal
 # PARAMETERS: ONE list for SA and calibration (B13). Range = Morris range = calibration search range.
 # calibrate=True: free in the calibration, False: fixed at the nominal value there (still varied in the SA).
 # Choose by hand after the Morris screening (analyze_morris.py writes a suggestion, morris_calibration_suggestion.csv).
+# Choice after Morris m5 (analyze_morris_steps.py, EEs per step): free R_v, R_hlt, R_ln, R_theta, R_succ_BAS, B_v, B_lmax,
+# ana (no data on the fusion probability), distTH; fixed: no target above noise (B_hlt, B_tropismN, ana_L_scale), narrow
+# prior (B_a), acts only in the image analysis (R_a), weak or single-target effects (R_lmax, R_tropismN, B_b, B_theta, v_cv).
 # --------------------------------------------------------------------------
 PARAMETERS: list[Factor] = [
     # ---- RunnerHyphae (subType 1, lateral branching, b_prob = 0) ----
     Factor("R_v", (RUNNER,), "v", 0.432, 0.72, prior=(0.432, 0.72), calibrate=True, source=V_SOURCE),
     Factor("R_hlt", (RUNNER,), "hlt", 4.0, 12.5, prior=(4.0, 12.5), calibrate=True,
            source="SA range Schnepf 2016 4–10 d, death rates Schnepf 2008 4–12.5 d; range = prior"),
-    Factor("R_lmax", (RUNNER,), "lmax", 2.0, 5.0, calibrate=True,
+    Factor("R_lmax", (RUNNER,), "lmax", 2.0, 5.0, calibrate=False,
            source="not in the literature; estimate v × lifetime (1.7–9 cm with the R_v, R_hlt ranges), runner persistence "
                   "≥ 10 cm (Oyarte Galvez 2025, Ext. Data Fig. 11a); lower bound 2 cm (m4: 1.5 cm, 37 % without t* at "
                   "the lowest level)"),
     Factor("R_ln", (RUNNER,), "ln", 0.05, 0.6, log=True, also=("lb",), prior=(0.1, 0.6), calibrate=True,
            source="~1 mm (Giovannetti, in Schnepf 2008) to ~6 mm new growing tips (Oyarte Galvez 2025); lb coupled to ln"),
     Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
-    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=True,
+    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=False,
            source="estimate; the persistence length of the runners (≥ 10 cm, Ext. Data Fig. 11a) is a calibration target"),
     Factor("R_succ_BAS", (RUNNER,), "successor", 0.5, 0.95, calibrate=True,
            source="estimate: share of BAS among the runner laterals, nominal 0.75"),
-    Factor("R_a", (RUNNER,), "a", 0.001, 0.01, log=True, prior=(0.0025, 0.01), calibrate=True,
+    Factor("R_a", (RUNNER,), "a", 0.001, 0.01, log=True, prior=(0.0025, 0.01), calibrate=False,
            source="radius 50 µm (Schnepf et al. 2017), prior factor 2; lower bound 10 µm (Bago et al. 1998: diameter > 20 µm)"),
     # ---- BAS (subType 2, tip splitting, b_prob = 1) ----
     Factor("B_v", (BAS,), "v", 0.432, 0.72, prior=(0.432, 0.72), calibrate=True, source=V_SOURCE),
     # B_b without literature prior: the measurement (Oyarte Galvez 2025) is already the target beta, it would count twice
-    Factor("B_b", (BAS,), "b", 0.3, 2.0, log=True, calibrate=True,
+    Factor("B_b", (BAS,), "b", 0.3, 2.0, log=True, calibrate=False,
            source="tip splitting rate; branching rate ≈ 0.044 h⁻¹ ≈ 1.05 /d (Oyarte Galvez et al. 2025) is the target beta"),
-    Factor("B_hlt", (BAS,), "hlt", 3.0, 12.0, prior=(5.0, 9.0), calibrate=True,
+    Factor("B_hlt", (BAS,), "hlt", 3.0, 12.0, prior=(5.0, 9.0), calibrate=False,
            source="BAS degenerate after ~7 d (Bago 1998; Kokkoris 2026)"),
-    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
-    Factor("B_tropismN", (BAS,), "tropismN", 0.5, 4.0, calibrate=True, source="estimate"),
-    Factor("B_a", (BAS,), "a", 0.00005, 0.005, log=True, prior=(0.0001, 0.0005), calibrate=True,
+    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), calibrate=False, source=THETA_SRC),
+    Factor("B_tropismN", (BAS,), "tropismN", 0.5, 4.0, calibrate=False, source="estimate"),
+    Factor("B_a", (BAS,), "a", 0.00005, 0.005, log=True, prior=(0.0001, 0.0005), calibrate=False,
            source="diameter 2–10 µm = radius 1–5 µm (Bago et al. 1998, Mycologia, doi 10.1080/00275514.1998.12026878)"),
     # a BAS segment splits only while it grows (until lmax): b lmax / v sets the size of the BAS (fewer than 1 child, intended)
     Factor("B_lmax", (BAS,), "lmax", 0.01, 0.1, log=True, calibrate=True,
@@ -132,10 +135,10 @@ PARAMETERS: list[Factor] = [
     # point (they bend back parallel to it, effective angle ~6° instead of theta) - 38 % of the anastomoses at dt = 1 h,
     # 91 % at 0.25 h. From ×3 (≈ 0.095 cm nominal) the anastomosis rate per tip no longer depends on dt (test 2026-11, 8 seeds)
     Factor("ana_L_scale", (RUNNER, BAS), "ana_L_scale", 1.5, 6.0, log=True, nominal=3.0, prior=(1.5, 6.0),
-           calibrate=True, source="dt test: ×3 the derived value suppresses fusions with the own parent/child; ×/÷ 2"),
+           calibrate=False, source="dt test: ×3 the derived value suppresses fusions with the own parent/child; ×/÷ 2"),
     # CV of the tip speed (dev of v = CV × v, both sub types): the front is carried by the fast tips, so v_cv together with
     # v sets the speed at the front (≈ 300 µm/h, target front_tip_speed) and the wave speed (≈ 280 µm/h) above the mean 240
-    Factor("v_cv", (RUNNER, BAS), "v_cv", 0.15, 0.40, prior=(0.2, 0.4), calibrate=True,
+    Factor("v_cv", (RUNNER, BAS), "v_cv", 0.15, 0.40, prior=(0.2, 0.4), calibrate=False,
            source="spread of the measured tip speeds (Oyarte Galvez et al. 2025), nominal CV ≈ 0.29; prior 0.2–0.4"),
 ]
 
