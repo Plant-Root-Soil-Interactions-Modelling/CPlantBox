@@ -100,8 +100,11 @@ PARAMETERS: list[Factor] = [
            source="not in the literature; estimate v × lifetime (1.7–9 cm with the R_v, R_hlt ranges), runner persistence "
                   "≥ 10 cm (Oyarte Galvez 2025, Ext. Data Fig. 11a); lower bound 2 cm (m4: 1.5 cm, 37 % without t* at "
                   "the lowest level)"),
-    Factor("R_ln", (RUNNER,), "ln", 0.05, 0.6, log=True, also=("lb",), prior=(0.1, 0.6), calibrate=True,
-           source="~1 mm (Giovannetti, in Schnepf 2008) to ~6 mm new growing tips (Oyarte Galvez 2025); lb coupled to ln"),
+    Factor("R_ln", (RUNNER,), "ln", 0.05, 0.6, log=True, also=("lb",), prior=(0.05, 0.2), calibrate=True,
+           source="ln = spacing of ALL laterals (BAS and runner). ~1 mm (Giovannetti, in Schnepf 2008; the authors of "
+                  "Oyarte Galvez 2025 estimate 3/4 of the branches are BAS -> 4–6 mm between runner branches × 0.25); "
+                  "prior 0.5–2 mm. The runner branching (≈ 4 %/h ≈ v (1 − successor) / ln) is the target beta and is "
+                  "not in the prior again; lb coupled to ln"),
     Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
     Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=False,
            source="estimate; the persistence length of the runners (≥ 10 cm, Ext. Data Fig. 11a) is a calibration target"),
