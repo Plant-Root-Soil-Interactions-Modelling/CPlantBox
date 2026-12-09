@@ -349,10 +349,7 @@ pro Ziel im Feld `source`.
 |---|---|---|---|
 | alpha | 23 µm/h | ±30 % ⊕ between_cv | Fig. 3b, ein Replikat; Band von a(t) ±40–50 % pro Zeitpunkt |
 | beta | 0.04 /h | ±30 % ⊕ between_cv | Fig. 3b, ein Replikat; Band von b(t) ±30–40 % |
-| K1 | 1400 µm mm⁻² | ±12 % ⊕ between_cv | Fig. 2c, eine Kolonie |
-| K2 | 0.15 mm⁻² | ±33 % ⊕ between_cv | Fig. 2b, eine Kolonie |
 | front_velocity | 280 µm/h | ±10 % ⊕ between_cv | Fig. 2d Inset, ein Fit |
-| front_tip_speed | 300 µm/h | ±10 % ⊕ between_cv | Fig. 2d, Spitzen an der Front |
 | branch_angle_rh | 73° | ±10 % | Ext. Data Fig. 11b |
 | branch_angle_bas | 80° | ±10 % | Ext. Data Fig. 11b |
 | persistence_length | ≥ 10 cm | Untergrenze (50 %) | Ext. Data Fig. 11a |
@@ -362,22 +359,24 @@ pro Ziel im Feld `source`.
 
 - **Zeitreihen ×√3** (`widen`): Die drei Zeitpunkte eines Replikats sind korreliert; zusammen sollen sie wie ein Ziel zählen.
   Umgesetzt als F / √3 (gleichwertig für logarithmische und lineare Residuen).
-- **Eine Kolonie** (`replicates = 1`): Fig. 2 und Fig. 3 zeigen je ein einziges Replikat (betrifft K1, K2,
-  front_velocity, front_tip_speed, alpha, beta); die Bänder in Fig. 2 sind räumliche Bootstraps innerhalb
+- **Eine Kolonie** (`replicates = 1`): Fig. 2 und Fig. 3 zeigen je ein einziges Replikat (betrifft
+  front_velocity, alpha, beta); die Bänder in Fig. 2 sind räumliche Bootstraps innerhalb
   eines Rings (10 000 Rechtecke), nicht die Streuung zwischen Platten. Wirksame Toleranz √(tol² + between_cv²), between_cv aus
   Phase 0 (CV zwischen Seeds am Nominalpunkt). Bis dahin 0, diese Ziele sind also noch zu streng.
 - **Untergrenze** (`bound = "lower"`): Oberhalb von 10 cm ist F = 0.
 - **Nicht als Ziel:** L_BAS (folgt aus L_RH und ρ_BAS), ρ_A (im Paper nicht definiert; beide plausiblen Varianten nur als
   Output), Ê_g und Ĉ (zur Validierung zurückgehalten).
-- **Anastomosen-Gesamtzahl (seit 2026-12 kein Ziel mehr, nur Validierung):** Das Paper zählt sie in Fig. 4 als Flächen des
-  planaren Netzgraphen (Euler, f = e − v + Komponenten; ≈ 95 / 260 / 465 bei 20 / 40 / 60 h, ≈ 21 bei t*), alpha dagegen aus
-  getrackten Spitzen-Annihilationen der RH (Fig. 3). Vorher wurde die Zahl der Fusionen im Modell mit der Euler-Zahl
-  verglichen. Diagnose (`diag_alpha.py`, Startpunkt der ersten Kalibrierung): alpha 50–98 µm/h je nach Definition (Ziel 23),
-  Fusionen ≈ 4× unter der Euler-Zahl. In der dünnen Schicht wird fast jede 2D-Kreuzung zur Begegnung: alpha ≈ ana · (2/π) · v
-  ≈ ana · 150 µm/h (Buffon), also ana ≈ 0.15–0.2 für alpha = 23; dann gibt es 4–6× mehr Kreuzungen als Fusionen, was zur
-  Euler-Zahl passt, falls das Skelett Kreuzungen ohne Fusion als Knoten behält (im Methodentext offen). Deshalb:
-  ana-Bereich 0.05–1, Euler-Flächen im Modell (`AMFNetwork.eulerFaces`, `anastomoses_euler` mit Kreuzungsknoten,
-  `anastomoses_euler_fused` ohne, `crossings_image`) als `config.VALIDATION_OUTPUTS`, im `report.txt` am besten Punkt.
+- **Wellengrößen nur aus Runnern (seit 2026-12):** Fig. 2 und 3 des Papers zeigen nur die Runner-Hyphen (RH). Deshalb sind
+  ρ (K1, front_velocity, ρ in alpha) und n (alpha, beta, K2) die Werte der Runner (`evaluate.RHO_KEY = "length_runner"`);
+  vorher war ρ die Länge aller Hyphen. Alle Hyphen zählen nur in L_RH_image, bas_share_image und root_efficiency_rel.
+- **Raten kalibrieren, Welle validieren (seit 2026-12):** Im Wellenmodell des Papers folgen Sättigungsdichte und
+  Spitzenpeak aus den Raten (K1 ≈ beta / alpha). Kalibriert wird daher auf alpha, beta und front_velocity; K1 (1400 µm mm⁻²,
+  Fig. 2c), K2 (0.15 mm⁻², Fig. 2b) und front_tip_speed (300 µm/h, Fig. 2d) sind Validierung (`config.VALIDATION_WAVE`,
+  im `report.txt` am besten Punkt).
+- **Anastomosen-Gesamtzahl (Fig. 4):** seit 2026-12 kein Ziel. Das Paper zählt sie aus der Graph-Analyse (Euler-Flächen),
+  alpha aus getrackten Spitzen (Fig. 3); das Gegenstück im Modell wird nach der Kalibrierung geklärt. `model_hook` speichert
+  dafür still die Euler-Flächen des planaren Skeletts mit und ohne Kreuzungsknoten (`euler_*` in `raw.npz`, keine Ausgabe).
+  ana-Bereich 0.05–1, weil alpha im Modell bei ana ≥ 0.3 deutlich zu hoch lag.
 
 ### C17 Identifizierbarkeit
 `report.txt` zeigt pro Parameter den **Datenanteil** = (JᵀJ)_jj / ((JᵀJ)_jj + (PᵀP)_jj): wie viel Information von den Zielen
@@ -401,7 +400,7 @@ unabhängigen Seeds; `phase0_crn.csv` gibt sd(Differenz, gleiche Seeds) / sd(Dif
 - **distTH** ist biologisch begründet größer als der Hyphendurchmesser: Spitzen scheinen andere Hyphen zu „sehen“; ~100 µm
   plausibel, möglicherweise mehr (Richter et al. 2024). Prior 50–300 µm, Bereich 30–500 µm.
 - **ana:** unbekannt, Fusion passiert nicht immer → nominal 0.7 statt 1 (vorher am Rand), Bereich 0.05–1 (m4/m5: 0.3–1;
-  alpha = 23 µm/h braucht ana ≈ 0.15–0.2, siehe Anastomosen-Gesamtzahl unter den Zielen).
+  alpha lag am Startpunkt der ersten Kalibrierung bei ≈ 80 µm/h statt 23).
 - **Austauschbarkeit:** distTH, ana, ana_L_scale, R_a, B_a wirken fast nur als Produkt auf die Anastomoserate.
   `analyze_morris.py` gibt ihre μ* für die Anastomose-Ziele relativ zu distTH aus; dominiert distTH, die anderen fixieren.
 - **R_hlt:** Suchbereich auf den Prior erweitert (4–12.5 statt 4–10 d).

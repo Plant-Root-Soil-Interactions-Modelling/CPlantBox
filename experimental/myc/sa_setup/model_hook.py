@@ -380,8 +380,8 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
                 raw["bas_image_share" + sfx] = np.nan
                 raw["bas_image_error"] = traceback.format_exc()[-2000:]
             raw["bas_image_seconds" + sfx] = time.time() - t0
-        # total anastomosis count as Fig. 4 of the paper (Euler faces of the planar skeleton, with and without crossing nodes),
-        # also at t* (the paper subtracts the count at t*). Validation only (config.VALIDATION_OUTPUTS), not a target
+        # raw diagnostics only (no output, no target): Euler faces of the planar skeleton with and without crossing nodes, at t*
+        # and the image hours, for a later comparison with the total anastomosis count of the paper (Fig. 4)
         for h in [0] + hs:
             sfx = f"_{h:g}h"
             try:

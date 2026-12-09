@@ -322,16 +322,15 @@ POOLED_OUTPUTS = ["alpha", "beta", "K1", "K2", "front_velocity", "wave_width"]
 # Image graph at IMAGE_HOURS (evaluate.IMAGE_QUANTITIES), per run like the snapshot outputs: calibration targets with their
 # time course (root_efficiency_rel, bas_share_image, L_RH_image) plus comparison quantities
 IMAGE_OUTPUTS = ["root_efficiency_rel", "bas_share_image", "L_RH_image", "L_BAS_image", "bas_share_subtype_image",
-                 "ana_per_length_rh", "ana_per_length_total", "global_efficiency_rel", "cost_rel",
-                 "anastomoses_euler", "anastomoses_euler_fused", "crossings_image"]
+                 "ana_per_length_rh", "ana_per_length_total", "global_efficiency_rel", "cost_rel"]
 # held back from the calibration for the validation of the calibrated model (Oyarte Galvez et al. 2025, figure e:
-# Ê_g ≈ 0.33, 0.44, 0.53 and Ĉ ≈ 0.1 at 20, 40, 60 h after t*); normalisations assumed: (X - X_MST) / (X_DT - X_MST).
-# Total anastomosis count (Fig. 4, Euler faces of the planar skeleton, ≈ 95, 260, 465 minus ≈ 21 at t*): the paper's
-# count is a topological quantity, not the fusion events (alpha comes from tracked tip annihilations); whether its
-# skeleton keeps crossings without fusion as nodes is not certain -> both variants, validation only (2026-12)
-VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10},
-                      "anastomoses_euler": {20: 75., 40: 240., 60: 445.},
-                      "anastomoses_euler_fused": {20: 75., 40: 240., 60: 445.}}
+# Ê_g ≈ 0.33, 0.44, 0.53 and Ĉ ≈ 0.1 at 20, 40, 60 h after t*); normalisations assumed: (X - X_MST) / (X_DT - X_MST)
+VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10}}
+# wave quantities held back for the validation (2026-12): the calibration fits the rates alpha, beta and the wave speed;
+# in the travelling-wave model of the paper the saturation density and the tip peak follow from them (K1 ≈ beta / alpha),
+# and the tip speed at the front from v. Values of Oyarte Galvez et al. 2025 (one colony each):
+# K1 Fig. 2c ≈ 1400 µm mm⁻², K2 Fig. 2b 0.1–0.2 mm⁻², front_tip_speed Fig. 2d ≈ 300 µm/h
+VALIDATION_WAVE = {"K1": 1400.0, "K2": 0.15, "front_tip_speed": 300.0}
 GLOBAL_EFF_MAX_SOURCES = 300   # random subset of the terminal and root nodes for Ê_g (all pairs would be slow)
 POOL_MIN_RUNS = 3       # fewer finished replicates at a design point: pooled outputs undefined there
 POOL_BOOT = 100

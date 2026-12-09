@@ -182,7 +182,7 @@ not stated). Areas are computed numerically (`ringsAround`): off centre the dish
 point lies.
 
 **Targets from a single colony:** Fig. 2 shows one colony, its bands are spatial bootstraps within a ring (10,000
-rectangles), not the spread between plates. These targets (`replicates=1`: K1, K2, `front_velocity`, `front_tip_speed`)
+rectangles), not the spread between plates. These targets (`replicates=1`: `alpha`, `beta`, `front_velocity`)
 get `between_cv`, the CV between the seeds at the nominal point that `analyze_phase0.py` prints, entered by hand after
 Phase 0: effective tolerance √(tol² + between_cv²).
 
@@ -192,18 +192,21 @@ Phase 0: effective tolerance √(tol² + between_cv²).
 |---|---|---|
 | quantities, per run | `total_length` [cm], `active_tips`, `bas_share`, `anastomoses` (since t*), `front_position` (tip-weighted radius, mm), `spread_r90`, `max_tip_density` | 10, 20, 30, 40, 60, 90, 120 h after t* (`SNAPSHOT_HOURS`) |
 | wave, per run | `front_speed` [mm/d], `encounter_C` | 0–120 h, stored at 120 h |
-| calibration targets, pooled per design point | `alpha` [µm/h], `beta` [h⁻¹], `K1` [µm mm⁻²], `K2` [mm⁻²], `front_velocity` [mm/d], `wave_width` [h] | 0–120 h, stored at 120 h |
+| wave, pooled per design point | `alpha` [µm/h], `beta` [h⁻¹], `front_velocity` [mm/d] (targets), `K1` [µm mm⁻²], `K2` [mm⁻²] (validation), `wave_width` [h] | 0–120 h, stored at 120 h |
 | image graph, per run | `root_efficiency_rel`, `bas_share_image`, `L_RH_image`, `L_BAS_image` [mm], `bas_share_subtype_image`, `ana_per_length_rh`, `ana_per_length_total` | 20, 40, 60 h after t* (`IMAGE_HOURS`) |
 
 The image graph quantities are computed in `model_hook` from the final plant with the segments created until 20, 40 and
 60 h after t* (planar graph as the image analysis, `AMFNetwork.getPlanarNetwork(t_max=...)`). The calibration uses their
-time courses as targets at these times, read off the figures of Oyarte Galvez et al. 2025. The total anastomosis count of
-the paper (Fig. 4) is the number of faces of the planar image graph (Euler), not the number of fusions: the model computes
-it as `anastomoses_euler` (crossings are nodes) and `anastomoses_euler_fused` (without crossing nodes), since t*, as
-validation only (`config.VALIDATION_OUTPUTS`, shown in `calibration/report.txt`); `anastomoses` (fusions) is no target.
+time courses as targets at these times, read off the figures of Oyarte Galvez et al. 2025. The total anastomosis count
+(Fig. 4) is no target (since 2026-12); `model_hook` stores the Euler faces of the planar skeleton quietly in `raw.npz`
+(`euler_*`) for a later comparison.
 
-**One definition for SA and calibration** (`evaluate.WAVE_QUANTITIES`, `evaluate.wave_quantities`): tips are the
-growing runner tips (as in the experiment), `front_velocity` from the arrival t_n of the filament density (sigmoid fit).
+**One definition for SA and calibration** (`evaluate.WAVE_QUANTITIES`, `evaluate.wave_quantities`): as Figs. 2 and 3 of
+the paper, the wave quantities use the runners only: tips are the growing runner tips, ρ is the runner length density
+(`evaluate.RHO_KEY`, until 2026-12 all hyphae) in K1, `front_velocity` (arrival t_n, sigmoid fit) and alpha.
+**Calibrate the rates, validate the wave:** targets are `alpha`, `beta` and `front_velocity`; K1, K2 and
+`front_tip_speed` follow from them in the travelling-wave model (K1 ≈ beta / alpha) and are validation only
+(`config.VALIDATION_WAVE`, in `calibration/report.txt`).
 **Nomenclature:** `alpha` = anastomosis (a = α ρ n, target ≈ 23 µm/h), `beta` = branching (new runner tips per growing
 runner tip and hour, target ≈ 4 %/h). Oyarte Galvez et al. (2025) use the letters the other way round.
 
@@ -303,13 +306,13 @@ sets the size of the BAS), shared: ana, distTH, `ana_L_scale`. lb of the runners
 Targets and tolerances are read off the figures of Oyarte Galvez et al. 2025 (`Target.source`; approximate). t* is, as
 in the paper, the time at which the runner length behind the barrier reaches 10 cm (`crossing_subtype = 1` in
 `makeSimulation`). Time courses at 20/40/60 h after t* (runner length and BAS share as the image analysis classifies
-them, root efficiency) are targets, L_BAS only an output; the total anastomosis count (Euler faces) is validation only. The anastomosis density ρ_A is not defined in the
+them, root efficiency) are targets, L_BAS only an output; the total anastomosis count is no target. The anastomosis density ρ_A is not defined in the
 paper: computed in two variants (`ana_per_length_rh`, `ana_per_length_total`) for comparison only, no target.
-Fig. 2 and Fig. 3 show one replicate each: K1, K2, front_velocity, front_tip_speed, alpha and beta have `replicates=1`
+Fig. 2 and Fig. 3 show one replicate each: front_velocity, alpha and beta have `replicates=1`
 and get `between_cv` from Phase 0.
-Current targets: `alpha` (anastomosis) 23 µm/h, K1 1400 µm mm⁻², BAS share 0.38 (`bas_share_image`: classified as in
+Current targets: `alpha` (anastomosis) 23 µm/h, BAS share 0.38 (`bas_share_image`: classified as in
 the experiment from the edges of the planar image graph, edge < 400 µm, or < 1000 µm ending in a tip, or width < 7 µm
-and width × length < 9000 µm², `AMFNetwork.basShareImage`), K2 0.15 mm⁻² (runner tips), `beta`
+and width × length < 9000 µm², `AMFNetwork.basShareImage`), `beta`
 (branching) 4 %/h (new runner tips per growing runner tip and hour, `branch_new_runner` in `raw.npz`),
 wave speed 280 µm/h (all Oyarte Galvez et al. 2025) and relative root efficiency
 ≈ 0.5: (E_r − E_r,MST)/(E_r,DT − E_r,MST) between tips/BAS attachment sites and root nodes (≤ 5 mm

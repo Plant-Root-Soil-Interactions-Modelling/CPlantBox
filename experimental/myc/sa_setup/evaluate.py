@@ -140,19 +140,21 @@ def good_rings(df):
 # Wave quantities: ONE definition for SA, calibration and all analyses (B12)
 # --------------------------------------------------------------------------
 # Nomenclature: alpha = anastomosis (a = alpha rho n), beta = branching (b = beta n). Oyarte Galvez et al. (2025) use the
-# letters the other way round. As in the experiment (Methods: only tips that moved count, BAS tips hardly), tips are the
-# growing RUNNER tips: tip density of the wave fits, n in alpha, beta. rho is the filament density of all hyphae.
+# letters the other way round. As in the experiment (Figs. 2 and 3 of the paper show only the runner hyphae, RH), the wave
+# quantities use the RUNNERS only: n = growing runner tips (tip density of the wave fits, n in alpha, beta) and rho = length
+# density of the runner hyphae (K1, front_velocity, rho in alpha; RHO_KEY). Until 2026-12 rho was the length of all hyphae.
+RHO_KEY = "length_runner"
 WAVE_QUANTITIES = {
-    "alpha": "[µm/h] anastomosis a = alpha rho n, a and n of the runner tips (ratio of sums), target ≈ 23",
+    "alpha": "[µm/h] anastomosis a = alpha rho n, a and n of the runner tips, rho of the runners (ratio of sums), target ≈ 23",
     "beta": "[h^-1] branching: new runner tips per growing runner tip and hour, target ≈ 0.04",
-    "K1": "[µm mm^-2] saturation of the filament density (median of saturated rings)",
-    "K2": "[mm^-2] peak of the runner tip density (median of rings with the peak in the window)",
+    "K1": "[µm mm^-2] saturation of the runner length density (median of saturated rings), validation ≈ 1400",
+    "K2": "[mm^-2] peak of the runner tip density (median of rings with the peak in the window), validation ≈ 0.15",
     "wave_width": "[h] duration of the runner tip wave in a ring (median)",
-    "front_velocity": "[mm/d] ring radius vs. arrival t_n of the filament density (sigmoid fit, Theil-Sen)",
+    "front_velocity": "[mm/d] ring radius vs. arrival t_n of the runner length density (sigmoid fit, Theil-Sen)",
     "front_speed": "[mm/d] slope of the tip-weighted radius from 10 h, without a fit (mean over runs)",
     "encounter_C": "[mm^2 µm^-1 h^-1] f = C rho, all tips",
     "front_tip_speed": "[µm/h] growth speed of the runner tips at the front (outermost FRONT_QUANTILE), mean over the hours "
-                       "from SPEED_FROM (Fig. 2d: ≈ 300)",
+                       "from SPEED_FROM (Fig. 2d: ≈ 300, validation)",
     "tip_speed_mean": "[µm/h] growth speed of all growing runner tips on the fungal side, same hours (comparison: v ≈ 240)",
     "branch_angle_rh": "[°] mean absolute branching angle of new-born runners, x-y projection, initial growth direction "
                        "(Extended Data Fig. 11b: 73°), end of the simulation",
@@ -188,10 +190,6 @@ IMAGE_QUANTITIES = {
     # held back for the validation (config.VALIDATION_OUTPUTS), normalisations assumed
     "global_efficiency_rel": "(E_g - E_g,MST) / (E_g,DT - E_g,MST) over the pairs of terminal and root nodes (Ê_g ≈ 0.33, 0.44, 0.53)",
     "cost_rel": "(L - L_MST) / (L_DT - L_MST), total length of the image graph vs. the reference networks (Ĉ ≈ 0.1)",
-    # total anastomosis count of the paper (Fig. 4, Euler faces of the planar skeleton, since t*; ≈ 75, 240, 445), validation
-    "anastomoses_euler": "faces of the planar skeleton since t*, crossings are nodes (AMFNetwork.eulerFaces) (≈ 75, 240, 445)",
-    "anastomoses_euler_fused": "comparison: faces since t* of the same network without crossing nodes (cycles closed by fusions)",
-    "crossings_image": "crossing nodes of the planar skeleton since t* (crossings without fusion)",
 }
 
 
@@ -217,28 +215,26 @@ def image_outputs(raw, hour, n_ana):
     eg = _image_value(raw, "root_eff_E_g_rel", hour)
     cost = _image_value(raw, "root_eff_C_rel", hour)
     L_rh, L_bas = (1 - share) * L, share * L
-
-    def since_tstar(key):   # Euler counts at `hour` minus at t* (model_hook), nan for older raw.npz
-        k, k0 = f"euler_{key}_{hour:g}h", f"euler_{key}_0h"
-        return float(raw[k]) - float(raw[k0]) if k in raw and k0 in raw else np.nan
-
     with np.errstate(invalid="ignore", divide="ignore"):
         return {"bas_share_image": share, "bas_share_subtype_image": np.nan if sub is None else sub,
                 "L_RH_image": L_rh, "L_BAS_image": L_bas,
                 "root_efficiency_rel": np.nan if eff is None else eff,
                 "global_efficiency_rel": np.nan if eg is None else eg, "cost_rel": np.nan if cost is None else cost,
                 "ana_per_length_rh": n_ana / L_rh if L_rh > 0 else np.nan,
-                "ana_per_length_total": n_ana / L if L > 0 else np.nan,
-                "anastomoses_euler": since_tstar("faces"), "anastomoses_euler_fused": since_tstar("faces_fused"),
-                "crossings_image": since_tstar("crossings")}
+                "ana_per_length_total": n_ana / L if L > 0 else np.nan}
+
+
+def runner_rho(sim):
+    """sim with length_densities = runner length density (RHO_KEY): the density the wave fits and alpha use."""
+    return dict(sim, length_densities=sim[RHO_KEY]) if RHO_KEY in sim else sim
 
 
 def prepare(sim, hour):
     """Expensive part per run (fits), sim from truncate(raw, hour). The pooled quantities reuse it (bootstrap)."""
     area = np.asarray(sim["area"]).reshape(-1, 1)
-    sim_rh = dict(sim, tip_dens=sim["active_tips_runner"] / area)
+    sim_rh = runner_rho(dict(sim, tip_dens=sim["active_tips_runner"] / area))
     # comparison: RH tips as the experiment classifies them (2.5 mm displacement, model_hook), None for older raw.npz
-    table_img = fit_table(dict(sim, tip_dens=sim["active_tips_rhimg"] / area)) if "active_tips_rhimg" in sim else None
+    table_img = fit_table(runner_rho(dict(sim, tip_dens=sim["active_tips_rhimg"] / area))) if "active_tips_rhimg" in sim else None
     return {"sim": sim, "table": fit_table(sim_rh), "table_img": table_img, "front_speed": front_speed(sim, hour),
             "front_tip_speed": _speed_mean(sim, "diag_front_tip_speed", hour),
             "tip_speed_mean": _speed_mean(sim, "diag_tip_speed_all", hour)}
@@ -258,7 +254,7 @@ def wave_quantities(preps):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return {**_image_tip_variants(preps), **{
-            "alpha": float(amfd.anastomosisAlpha(sims, min_tips=config.ENCOUNTER_MIN_TIPS)["runner"]),
+            "alpha": float(amfd.anastomosisAlpha([runner_rho(s) for s in sims], min_tips=config.ENCOUNTER_MIN_TIPS)["runner"]),
             "beta": float(amfd.branchingRate(sims, min_tips=config.ENCOUNTER_MIN_TIPS, suffix="_runner")),
             "K1": med(good_K1, good_K1.K1),
             "K2": med(good_tips, good_tips.K2),
@@ -289,7 +285,8 @@ def _image_tip_variants(preps):
     med = lambda x: float(np.median(x)) if len(good_tips) >= config.MIN_RINGS else np.nan
     rh = sum(float(s["active_tips_rhimg"][:, 1:].sum()) for s in sims)
     run = sum(float(s["active_tips_runner"][:, 1:].sum()) for s in sims)
-    return {"alpha_image": float(amfd.anastomosisAlpha(sims, min_tips=config.ENCOUNTER_MIN_TIPS).get("rh_image", np.nan)),
+    return {"alpha_image": float(amfd.anastomosisAlpha([runner_rho(s) for s in sims],
+                                                       min_tips=config.ENCOUNTER_MIN_TIPS).get("rh_image", np.nan)),
             "beta_image": float(amfd.branchingRate(sims, min_tips=config.ENCOUNTER_MIN_TIPS, suffix="_rhimg")),
             "K2_image": med(good_tips.K2), "wave_width_image": med(FWHM_BELL / good_tips.lam_tip),
             "n_tip_rings_image": len(good_tips),

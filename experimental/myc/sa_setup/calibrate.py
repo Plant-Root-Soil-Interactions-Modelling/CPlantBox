@@ -141,15 +141,11 @@ TARGETS = [
     # Fig. 2 shows ONE colony; its bands are spatial bootstraps within a ring (10,000 rectangles) or fit intervals, not the
     # spread between plates. replicates=1; between_cv (spread between plates, from the model's seeds at the nominal point,
     # phase0_noise.csv) is set by hand after Phase 0 — until then 0, i.e. these targets are too strict
-    Target("K1", 1400.0, 0.12, replicates=1, between_cv=0.0,
-           source="Fig. 2c: saturation density ≈ 1400 µm mm⁻², points/band ≈ ±150–200 between rings (one colony)"),
-    Target("K2", 0.15, 0.33, replicates=1, between_cv=0.0, source="Fig. 2b: tip peak 0.1–0.2 mm⁻² (one colony)"),
+    # K1 (≈ 1400 µm mm⁻², Fig. 2c), K2 (0.1–0.2 mm⁻², Fig. 2b) and front_tip_speed (≈ 300 µm/h, Fig. 2d) are NOT targets
+    # (2026-12): in the travelling-wave model of the paper they follow from the rates alpha, beta and v (K1 ≈ beta / alpha);
+    # fitting both would count the same information twice. Validation at the best point (config.VALIDATION_WAVE)
     Target("front_velocity", 280e-3 * 24, 0.10, replicates=1, between_cv=0.0,
            source="Fig. 2d inset: wave front r vs. t_n ≈ 280 µm/h = 6.72 mm/d (one fit, one colony); tolerance: assumption"),
-    # growth speed of the tips at the front (outermost 10 % of the growing runner tips, model_hook.tip_speed_diagnostics),
-    # mean from 10 h after t*; together with the prior on v (mean ≈ 240) it determines v_cv
-    Target("front_tip_speed", 300.0, 0.10, replicates=1, between_cv=0.0,
-           source="Fig. 2d: average growth speed at the front ≈ 300 µm/h, constant; points per time step ≈ 250–330 (one colony)"),
     # Extended Data Fig. 11. Angles: the mean of 881 points is precise, the tolerance covers the unknown way of measuring
     # (projection, length over which the directions are taken); the priors on theta are weak, so the data count once
     Target("branch_angle_rh", 73.0, 0.10, source="Ext. Data Fig. 11b: new-born RH branch at 73° from the initial growth direction"),
@@ -325,9 +321,15 @@ VALIDATION_HOURS = sorted({h for v in config.VALIDATION_OUTPUTS.values() for h i
 
 
 def validation_outputs(preps):
-    """config.VALIDATION_OUTPUTS (not fitted), mean over the seeds: {"<output>@<h>h": value}."""
-    return {f"{o}@{h:g}h": float(np.nanmean([p["snap"][h].get(o, np.nan) for p in preps])) if preps else np.nan
-            for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}
+    """Not fitted: config.VALIDATION_WAVE (pooled as the wave targets) and config.VALIDATION_OUTPUTS (mean over the seeds
+    at each hour): {"<output>" or "<output>@<h>h": value}."""
+    if not preps:
+        return {**dict.fromkeys(config.VALIDATION_WAVE, np.nan),
+                **{f"{o}@{h:g}h": np.nan for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}}
+    wave = ev.wave_quantities(preps)
+    return {**{o: float(wave.get(o, np.nan)) for o in config.VALIDATION_WAVE},
+            **{f"{o}@{h:g}h": float(np.nanmean([p["snap"][h].get(o, np.nan) for p in preps]))
+               for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}}
 
 
 def pooled_outputs(preps):
@@ -511,7 +513,10 @@ def write_report(r, status=None):
             y, se = b[t.label], b[f"se_{t.label}"]
             flag = "ok" if abs(Fi) <= 1 else ("within noise" if abs(y - t.value) <= 2 * se else "off")
             L.append(f"  {t.label:>20}: {y:10.4g} ± {se:<8.2g} target {t.value:g} ± {t.tol_text}   F ={Fi:+6.2f}  {flag}")
-        L.append("Validation at the best point (NOT fitted; mean over the seeds vs. the paper):")
+        L.append("Validation at the best point (NOT fitted; model vs. the paper):")
+        for o, ref in config.VALIDATION_WAVE.items():
+            y = b.get(f"val_{o}", np.nan)
+            L.append(f"  {o:>24}: {y:.4g} (paper {ref:g}, ratio {y / ref:.2f})")
         for o, hv in config.VALIDATION_OUTPUTS.items():
             vals = [f"{h:g} h: {b.get(f'val_{o}@{h:g}h', np.nan):.3g} ({ref:g})" for h, ref in hv.items()]
             L.append(f"  {o:>24}: " + ", ".join(vals))
