@@ -26,6 +26,7 @@ fi
 source "$HOME/cpbenv/bin/activate"
 cd "${SA_DIR:-$HOME/CPlantBox/experimental/myc/sa_setup}"
 export MPLBACKEND=Agg
+export PYTHONUNBUFFERED=1     # output appears at once in slurmOut, also when the job is killed at the time limit
 
 echo "python3 $* in $PWD on $(hostname), $(date)"
 python3 "$@"

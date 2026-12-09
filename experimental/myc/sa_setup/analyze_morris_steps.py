@@ -21,6 +21,7 @@ Caveat: runs fail mostly in corners of the factor space (no t*, timeout). Steps 
 part of the space where the model gives a result. n_ee says on how many EEs each index rests.
 """
 import sys
+import time
 import warnings
 
 import numpy as np
@@ -177,12 +178,16 @@ def calibration_suggestion(sub):
 
 def main():
     (config.RESULTS_DIR / "plots").mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    print(f"reading {config.RESULTS_DIR} and computing the indices ...", flush=True)
     ind = compute()
+    print(f"indices computed ({time.time() - t0:.0f} s), plots ...", flush=True)
     am.PREFIX = "steps_" + am.PREFIX          # own plot names, the plots of analyze_morris.py stay
     for t in sorted(ind.time.unique()):
         am.plot_ranking(ind, t); am.plot_musigma(ind, t)
     am.plot_overview(ind)
-    targets = am.target_subset(ind) if am.TAG != "inoculum" else ind.iloc[:0]
+    print(f"plots done ({time.time() - t0:.0f} s)", flush=True)
+    targets =am.target_subset(ind) if am.TAG != "inoculum" else ind.iloc[:0]
     coverage(targets)
     sub = ind[ind.region == "all"]
     top = sub[~sub.in_noise].groupby("factor").mu_star_rel.max().sort_values(ascending=False)
