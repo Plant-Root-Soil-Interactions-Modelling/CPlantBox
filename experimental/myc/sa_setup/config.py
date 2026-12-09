@@ -87,9 +87,11 @@ THETA_SRC = ("emergence angle of the model (3D); the measured angles (Oyarte Gal
 # PARAMETERS: ONE list for SA and calibration (B13). Range = Morris range = calibration search range.
 # calibrate=True: free in the calibration, False: fixed at the nominal value there (still varied in the SA).
 # Choose by hand after the Morris screening (analyze_morris.py writes a suggestion, morris_calibration_suggestion.csv).
-# Choice after Morris m5 (analyze_morris_steps.py, EEs per step): free R_v, R_hlt, R_ln, R_theta, R_succ_BAS, B_v, B_lmax,
-# ana (no data on the fusion probability), distTH; fixed: no target above noise (B_hlt, B_tropismN, ana_L_scale), narrow
-# prior (B_a), acts only in the image analysis (R_a), weak or single-target effects (R_lmax, R_tropismN, B_b, B_theta, v_cv).
+# Choice after Morris m5 (analyze_morris_steps.py, EEs per step, all of calibrate.TARGETS): free R_v, R_hlt, R_ln, R_theta
+# (branch_angle_rh), R_tropismN (persistence_length), R_succ_BAS, B_v, B_theta (branch_angle_bas), B_lmax, ana (no data on
+# the fusion probability), distTH; fixed: no target above noise (B_hlt, B_tropismN), only one target at one time
+# (ana_L_scale: Ê_r@40h), acts mainly through the image classification (R_a, B_a: radius/width), weak effects ≤ 0.3 of
+# the largest μ* (R_lmax, B_b: bas_share is carried by B_lmax, v_cv).
 # --------------------------------------------------------------------------
 PARAMETERS: list[Factor] = [
     # ---- RunnerHyphae (subType 1, lateral branching, b_prob = 0) ----
@@ -106,7 +108,7 @@ PARAMETERS: list[Factor] = [
                   "prior 0.5–2 mm. The runner branching (≈ 4 %/h ≈ v (1 − successor) / ln) is the target beta and is "
                   "not in the prior again; lb coupled to ln"),
     Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
-    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=False,
+    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=True,
            source="estimate; the persistence length of the runners (≥ 10 cm, Ext. Data Fig. 11a) is a calibration target"),
     Factor("R_succ_BAS", (RUNNER,), "successor", 0.5, 0.95, calibrate=True,
            source="estimate: share of BAS among the runner laterals, nominal 0.75"),
@@ -119,7 +121,7 @@ PARAMETERS: list[Factor] = [
            source="tip splitting rate; branching rate ≈ 0.044 h⁻¹ ≈ 1.05 /d (Oyarte Galvez et al. 2025) is the target beta"),
     Factor("B_hlt", (BAS,), "hlt", 3.0, 12.0, prior=(5.0, 9.0), calibrate=False,
            source="BAS degenerate after ~7 d (Bago 1998; Kokkoris 2026)"),
-    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), calibrate=False, source=THETA_SRC),
+    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
     Factor("B_tropismN", (BAS,), "tropismN", 0.5, 4.0, calibrate=False, source="estimate"),
     Factor("B_a", (BAS,), "a", 0.00005, 0.005, log=True, prior=(0.0001, 0.0005), calibrate=False,
            source="diameter 2–10 µm = radius 1–5 µm (Bago et al. 1998, Mycologia, doi 10.1080/00275514.1998.12026878)"),
