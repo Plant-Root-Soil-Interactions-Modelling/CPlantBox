@@ -3,6 +3,7 @@ Phase 1, second evaluation of the Morris design: elementary effects PER STEP ins
 
     python analyze_morris_steps.py            # hyphal factors (design_morris.csv)
     python analyze_morris_steps.py inoculum   # root/inoculum factors
+    python analyze_morris_steps.py --no-plots # text output and CSVs only
       -> results/<tag>_steps_indices.csv                 mu*, CI, mu, sigma, noise threshold and n_ee per (time, region, output, factor)
       -> results/<tag>_steps_calibration_suggestion.csv  suggestion as analyze_morris.py, with the number of EEs
       -> results/plots/steps_<prefix>morris_ranking_t<T>.png, ..._musigma_t<T>.png, ..._overview.png
@@ -176,18 +177,27 @@ def calibration_suggestion(sub):
     am.anastomosis_group(sub)
 
 
-def main():
+def plots(ind, t0):
+    """Ranking and μ*-σ plots per time, overview. After the text output, so that it is there even if a plot hangs."""
     (config.RESULTS_DIR / "plots").mkdir(parents=True, exist_ok=True)
+    am.PREFIX = "steps_" + am.PREFIX          # own plot names, the plots of analyze_morris.py stay
+    for t in sorted(ind.time.unique()):
+        print(f"plots t = {t:g} h ({time.time() - t0:.0f} s)", flush=True)
+        am.plot_ranking(ind, t); am.plot_musigma(ind, t)
+    print(f"overview plot ({time.time() - t0:.0f} s)", flush=True)
+    am.plot_overview(ind)
+    print(f"plots done ({time.time() - t0:.0f} s)", flush=True)
+
+
+def main(with_plots=True):
     t0 = time.time()
     print(f"reading {config.RESULTS_DIR} and computing the indices ...", flush=True)
     ind = compute()
-    print(f"indices computed ({time.time() - t0:.0f} s), plots ...", flush=True)
-    am.PREFIX = "steps_" + am.PREFIX          # own plot names, the plots of analyze_morris.py stay
-    for t in sorted(ind.time.unique()):
-        am.plot_ranking(ind, t); am.plot_musigma(ind, t)
-    am.plot_overview(ind)
-    print(f"plots done ({time.time() - t0:.0f} s)", flush=True)
-    targets =am.target_subset(ind) if am.TAG != "inoculum" else ind.iloc[:0]
+    print(f"indices computed ({time.time() - t0:.0f} s)", flush=True)
+    big = ind[~np.isfinite(ind.mu_star) & ind.n_ee.ge(MIN_EE) | (ind.mu_star.abs() > 1e12)]
+    if len(big):   # would make the axes of the plots unusable
+        print("Warning: infinite or huge μ* for " + ", ".join(sorted({f"{o}@{t:g}h" for o, t in zip(big.output, big.time)})))
+    targets = am.target_subset(ind) if am.TAG != "inoculum" else ind.iloc[:0]
     coverage(targets)
     sub = ind[ind.region == "all"]
     top = sub[~sub.in_noise].groupby("factor").mu_star_rel.max().sort_values(ascending=False)
@@ -201,8 +211,12 @@ def main():
         print("\nWarning: the control factor has μ* > 0 -> does the b_prob switch work as expected?")
     if am.TAG != "inoculum":
         calibration_suggestion(targets)
+    if with_plots:
+        print("", flush=True)
+        plots(ind, t0)
 
 
 if __name__ == "__main__":
-    am.setup(sys.argv[1] if len(sys.argv) > 1 else "morris")
-    main()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    am.setup(args[0] if args else "morris")
+    main(with_plots="--no-plots" not in sys.argv)
