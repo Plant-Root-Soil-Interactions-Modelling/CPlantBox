@@ -51,7 +51,7 @@ def getNetworkX(mycp, geometry = None, hyphae_only = True):
             G.add_edge(int(u), int(v), **{key: float(data[key][k]) for key in keys})
     return G
 
-def getPlanarNetwork(mycp, x_min, eps = 1.e-9, t_max = None):
+def getPlanarNetwork(mycp, x_min, eps = 1.e-9, t_max = None, crossings = True):
     # 2D graph of the hyphal network as extracted from top view images (Oyarte Galvez et al. 2025: planar skeleton, crossings are
     # degree 4 nodes): all hyphal segments with x >= x_min (fungal side, segments across x = x_min are cut there) projected to the
     # x-y plane, every crossing of two segments becomes a node of both. Anastomoses as in getNetworkX. Node ids: plant node ids,
@@ -59,6 +59,7 @@ def getPlanarNetwork(mycp, x_min, eps = 1.e-9, t_max = None):
     # "width_len" (width × length_xy, width = 2 × radius of the segment: all segments of a hyphal organ have the same radius,
     # so the mean width of a simplified edge is width_len / length_xy) and "bas_len" (length_xy if the segment belongs to a BAS)
     # t_max [d]: the network as it was at that time (only segments created until then), from the final plant
+    # crossings = False: crossings in 2D are not made nodes (only the fused network, for eulerFaces)
     ana = amf.getMycSegmentAnalyser(mycp)
     ana.filter("organType", 5)
     if t_max is not None:
@@ -93,7 +94,7 @@ def getPlanarNetwork(mycp, x_min, eps = 1.e-9, t_max = None):
     p, q = pos[segs[:, 0]], pos[segs[:, 1]]
     seg_len = np.linalg.norm(q - p, axis=1)
     splits = [[] for _ in range(len(segs))] # (parameter along the segment, node id)
-    if len(segs) > 1:
+    if crossings and len(segs) > 1:
         L = np.linalg.norm((q - p)[:, :2], axis=1).max()
         pairs = cKDTree(0.5 * (p + q)[:, :2]).query_pairs(L, output_type="ndarray")
         i, j = pairs[:, 0], pairs[:, 1]
@@ -127,6 +128,22 @@ def getPlanarNetwork(mycp, x_min, eps = 1.e-9, t_max = None):
     for n in G.nodes:
         G.nodes[n]["pos"] = tuple(pos[n].tolist())
     return G
+
+def eulerFaces(mycp, x_min, t_max = None):
+    # number of faces (closed cells) of the 2D network on the fungal side (x >= x_min), the total anastomosis count of Oyarte
+    # Galvez et al. 2025 (Methods, "Total anastomosis count", Fig. 4): Euler's formula for planar graphs, faces = e - v + c
+    # (inner faces, c connected components; the paper writes v - e + f = 2 for one component with the outer face).
+    # "faces": planar skeleton as in the images, every crossing is a node (getPlanarNetwork), so a crossing without fusion
+    # closes a face too; "faces_fused": the same network without crossing nodes, only the cycles closed by anastomoses;
+    # "crossings": number of crossing nodes of the planar skeleton. t_max [d]: the network at that time
+    out = {}
+    for key, cr in (("faces", True), ("faces_fused", False)):
+        G = getPlanarNetwork(mycp, x_min, t_max = t_max, crossings = cr)
+        out[key] = G.number_of_edges() - G.number_of_nodes() + nx.number_connected_components(G) if G.number_of_nodes() else 0
+        if cr:
+            n_plant = G.graph["n_plant_nodes"]
+            out["crossings"] = sum(1 for n, d in G.degree() if n >= n_plant and d >= 3)   # cut nodes at x_min have degree 1
+    return out
 
 BAS_IMAGE_CRITERIA = {"max_len": 400., "max_len_tip": 1000., "max_width": 7., "max_width_len": 9000.}   # [µm], [µm^2]
 

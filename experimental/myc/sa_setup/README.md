@@ -147,7 +147,7 @@ geometry: set `SAVE_VTP = True` for that.
 |---|---|---|
 | Runner (subType 1) | `R_v`, `R_hlt`, `R_lmax`, `R_ln` (lb = ln), `R_theta`, `R_tropismN`, `R_succ_BAS`, `R_a` | v 0.432–0.72 cm/d, hlt 4–10 d, lmax 2–5 cm (m4: 1.5–5), ln 0.05–0.6 cm (log), θ 50–80°, tropismN 1–8, BAS share of the laterals 0.5–0.95, radius 10–100 µm (log) |
 | BAS (subType 2) | `B_v`, `B_b`, `B_hlt`, `B_theta`, `B_tropismN`, `B_a`, `B_lmax` | v as runner, b 0.3–2 /d (log), hlt 3–12 d, θ 50–80°, tropismN 0.5–4, radius 0.5–50 µm (log), lmax 0.01–0.1 cm (log) |
-| shared | `ana`, `distTH`, `ana_L_scale` | 0.5–1, 0.005–0.03 cm (log), anaMinDist factor 1.5–6 on the derived value (log, nominal 3) |
+| shared | `ana`, `distTH`, `ana_L_scale` | 0.05–1 (m4/m5: 0.3–1), 0.003–0.05 cm (log), anaMinDist factor 1.5–6 on the derived value (log, nominal 3) |
 | SA only | `v_cv`, `cv_scale`, `R_b_ctrl` | CV of v 0.15–0.40, all other dev × 0.5–2 (log), control (b of the runners, no effect with b_prob = 0) |
 | geometry (SA only, `config.SA_GEOMETRY`) | `hyphae_layer` | thickness of the hyphal layer on the fungal side 0.005–0.1 cm (log, nominal 0.02 = `HYPHAE_LAYER`), passed to the simulation (`target="sim"`) |
 
@@ -197,7 +197,10 @@ Phase 0: effective tolerance √(tol² + between_cv²).
 
 The image graph quantities are computed in `model_hook` from the final plant with the segments created until 20, 40 and
 60 h after t* (planar graph as the image analysis, `AMFNetwork.getPlanarNetwork(t_max=...)`). The calibration uses their
-time courses (and `anastomoses`) as targets at these times, read off the figures of Oyarte Galvez et al. 2025.
+time courses as targets at these times, read off the figures of Oyarte Galvez et al. 2025. The total anastomosis count of
+the paper (Fig. 4) is the number of faces of the planar image graph (Euler), not the number of fusions: the model computes
+it as `anastomoses_euler` (crossings are nodes) and `anastomoses_euler_fused` (without crossing nodes), since t*, as
+validation only (`config.VALIDATION_OUTPUTS`, shown in `calibration/report.txt`); `anastomoses` (fusions) is no target.
 
 **One definition for SA and calibration** (`evaluate.WAVE_QUANTITIES`, `evaluate.wave_quantities`): tips are the
 growing runner tips (as in the experiment), `front_velocity` from the arrival t_n of the filament density (sigmoid fit).
@@ -300,7 +303,7 @@ sets the size of the BAS), shared: ana, distTH, `ana_L_scale`. lb of the runners
 Targets and tolerances are read off the figures of Oyarte Galvez et al. 2025 (`Target.source`; approximate). t* is, as
 in the paper, the time at which the runner length behind the barrier reaches 10 cm (`crossing_subtype = 1` in
 `makeSimulation`). Time courses at 20/40/60 h after t* (runner length and BAS share as the image analysis classifies
-them, anastomoses, root efficiency) are targets, L_BAS only an output. The anastomosis density ρ_A is not defined in the
+them, root efficiency) are targets, L_BAS only an output; the total anastomosis count (Euler faces) is validation only. The anastomosis density ρ_A is not defined in the
 paper: computed in two variants (`ana_per_length_rh`, `ana_per_length_total`) for comparison only, no target.
 Fig. 2 and Fig. 3 show one replicate each: K1, K2, front_velocity, front_tip_speed, alpha and beta have `replicates=1`
 and get `between_cv` from Phase 0.

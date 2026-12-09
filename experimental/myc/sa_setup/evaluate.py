@@ -188,6 +188,10 @@ IMAGE_QUANTITIES = {
     # held back for the validation (config.VALIDATION_OUTPUTS), normalisations assumed
     "global_efficiency_rel": "(E_g - E_g,MST) / (E_g,DT - E_g,MST) over the pairs of terminal and root nodes (Ê_g ≈ 0.33, 0.44, 0.53)",
     "cost_rel": "(L - L_MST) / (L_DT - L_MST), total length of the image graph vs. the reference networks (Ĉ ≈ 0.1)",
+    # total anastomosis count of the paper (Fig. 4, Euler faces of the planar skeleton, since t*; ≈ 75, 240, 445), validation
+    "anastomoses_euler": "faces of the planar skeleton since t*, crossings are nodes (AMFNetwork.eulerFaces) (≈ 75, 240, 445)",
+    "anastomoses_euler_fused": "comparison: faces since t* of the same network without crossing nodes (cycles closed by fusions)",
+    "crossings_image": "crossing nodes of the planar skeleton since t* (crossings without fusion)",
 }
 
 
@@ -213,13 +217,20 @@ def image_outputs(raw, hour, n_ana):
     eg = _image_value(raw, "root_eff_E_g_rel", hour)
     cost = _image_value(raw, "root_eff_C_rel", hour)
     L_rh, L_bas = (1 - share) * L, share * L
+
+    def since_tstar(key):   # Euler counts at `hour` minus at t* (model_hook), nan for older raw.npz
+        k, k0 = f"euler_{key}_{hour:g}h", f"euler_{key}_0h"
+        return float(raw[k]) - float(raw[k0]) if k in raw and k0 in raw else np.nan
+
     with np.errstate(invalid="ignore", divide="ignore"):
         return {"bas_share_image": share, "bas_share_subtype_image": np.nan if sub is None else sub,
                 "L_RH_image": L_rh, "L_BAS_image": L_bas,
                 "root_efficiency_rel": np.nan if eff is None else eff,
                 "global_efficiency_rel": np.nan if eg is None else eg, "cost_rel": np.nan if cost is None else cost,
                 "ana_per_length_rh": n_ana / L_rh if L_rh > 0 else np.nan,
-                "ana_per_length_total": n_ana / L if L > 0 else np.nan}
+                "ana_per_length_total": n_ana / L if L > 0 else np.nan,
+                "anastomoses_euler": since_tstar("faces"), "anastomoses_euler_fused": since_tstar("faces_fused"),
+                "crossings_image": since_tstar("crossings")}
 
 
 def prepare(sim, hour):

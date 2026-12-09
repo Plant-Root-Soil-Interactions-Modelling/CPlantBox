@@ -168,10 +168,10 @@ TARGETS = [
     Target("bas_share_image", 0.37, 0.14, hour=20, widen=TS, replicates=12, source="ρ_BAS ≈ 0.37 at 20 h, s.d. ≈ 0.05"),
     Target("bas_share_image", 0.385, 0.13, hour=40, widen=TS, replicates=12, source="ρ_BAS ≈ 0.385 at 40 h, s.d. ≈ 0.05"),
     Target("bas_share_image", 0.40, 0.13, hour=60, widen=TS, replicates=12, source="ρ_BAS ≈ 0.40 at 60 h, s.d. ≈ 0.05"),
-    # cumulative anastomoses on the fungal side; the model counts from t*, the experiment has ≈ 21 at t*, subtracted; log axis
-    Target("anastomoses", 75.0, 0.50, hour=20, widen=TS, replicates=12, source="anastomoses ≈ 95 at 20 h (≈ 21 at t*), band ≈ ±35–50 %"),
-    Target("anastomoses", 240.0, 0.60, hour=40, widen=TS, replicates=12, source="anastomoses ≈ 260 at 40 h (≈ 21 at t*), band ≈ ±60 %"),
-    Target("anastomoses", 445.0, 0.60, hour=60, widen=TS, replicates=12, source="anastomoses ≈ 465 at 60 h (≈ 21 at t*), band ≈ ±55–60 %"),
+    # NOT a target any more (2026-12): the total anastomosis count of the paper (≈ 95, 260, 465 at 20, 40, 60 h, ≈ 21 at t*)
+    # is the number of faces of the planar image graph (Euler, Fig. 4), not the number of fusion events; the model compared
+    # its fusions with it. Now validation only, with the Euler faces of the model (config.VALIDATION_OUTPUTS,
+    # anastomoses_euler); the fusion rate is constrained by alpha (tracked tip annihilations, Fig. 3)
     # relative root efficiency (can be < 0: linear residual, tol_rel × value = absolute tolerance)
     Target("root_efficiency_rel", 0.69, 0.15, hour=20, widen=TS, replicates=12, log=False, source="Ê_r ≈ 0.69 at 20 h, s.d. ≈ 0.1"),
     Target("root_efficiency_rel", 0.665, 0.12, hour=40, widen=TS, replicates=12, log=False, source="Ê_r ≈ 0.665 at 40 h, s.d. ≈ 0.08"),
@@ -220,8 +220,9 @@ CAL_DIR = config.CAL_DIR
 # 6: rings around the barrier crossing point up to RING_RADIUS, 7: hyphal layer 0.02 cm (HYPHAE_LAYER is not in the key,
 # the runs with 0.1 cm must not be reused), 8: root / global efficiency as the code of Oyarte Galvez et al. 2025 (nearest root
 # node per tip, nodes and pairs without a path left out; AMFNetwork.relativeRootEfficiency method "nearest"),
-# 9: tips classified as the experiment (2.5 mm displacement, *_rhimg; comparison outputs *_image)
-RAW_VERSION = 9
+# 9: tips classified as the experiment (2.5 mm displacement, *_rhimg; comparison outputs *_image),
+# 10: Euler faces of the planar skeleton at t* and IMAGE_HOURS (validation anastomoses_euler)
+RAW_VERSION = 10
 
 
 # --------------------------------------------------------------------------
@@ -316,8 +317,17 @@ def prepare(sim):
     """Expensive evaluations once per run (fits, snapshots), the bootstrap reuses them.
     The wave fits use the density of the runner tips: in the experiment (Oyarte Galvez et al. 2025, Methods) only
     growing tips count (moved > 40 pixels), BAS tips hardly; Fig. 2/3 show the density of the growing RH tips."""
-    hours = sorted({t.hour for t in TARGETS if t.hour is not None})
+    hours = sorted({t.hour for t in TARGETS if t.hour is not None} | set(VALIDATION_HOURS))
     return dict(ev.prepare(sim, HOURS), snap={h: ev.snapshot_outputs(sim, h) for h in hours})
+
+
+VALIDATION_HOURS = sorted({h for v in config.VALIDATION_OUTPUTS.values() for h in v})
+
+
+def validation_outputs(preps):
+    """config.VALIDATION_OUTPUTS (not fitted), mean over the seeds: {"<output>@<h>h": value}."""
+    return {f"{o}@{h:g}h": float(np.nanmean([p["snap"][h].get(o, np.nan) for p in preps])) if preps else np.nan
+            for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}
 
 
 def pooled_outputs(preps):
@@ -394,6 +404,7 @@ class Residual:
         rec = {"eval": len(self.records), "kind": kind, "point": self.key(u), "n_ok": len(preps), "minutes": minutes,
                **{p.name: xj for p, xj in zip(PARAMS, x)}, **{f"u_{p.name}": uj for p, uj in zip(PARAMS, u)},
                **y, **{f"se_{n}": se[n] for n in labels}, **{f"F_{n}": Fi for n, Fi in zip(labels, F)},
+               **{f"val_{k}": v for k, v in validation_outputs(preps).items()},
                "norm_F": float(np.linalg.norm(F)), "norm_prior": float(np.linalg.norm(z)), "cost": cost,
                # ring diagnostics for the warnings in report.txt (crossings until t*, share of tips beyond RING_RADIUS)
                "crossings_median": float(np.nanmedian([float(p["sim"].get("n_crossings_tstar", np.nan)) for p in preps]))
@@ -500,6 +511,10 @@ def write_report(r, status=None):
             y, se = b[t.label], b[f"se_{t.label}"]
             flag = "ok" if abs(Fi) <= 1 else ("within noise" if abs(y - t.value) <= 2 * se else "off")
             L.append(f"  {t.label:>20}: {y:10.4g} ± {se:<8.2g} target {t.value:g} ± {t.tol_text}   F ={Fi:+6.2f}  {flag}")
+        L.append("Validation at the best point (NOT fitted; mean over the seeds vs. the paper):")
+        for o, hv in config.VALIDATION_OUTPUTS.items():
+            vals = [f"{h:g} h: {b.get(f'val_{o}@{h:g}h', np.nan):.3g} ({ref:g})" for h, ref in hv.items()]
+            L.append(f"  {o:>24}: " + ", ".join(vals))
         L.append("History of iteration points (cost |F|² + |z|²): " + ", ".join(f"{v:.1f}" for v in recs.loc[recs.kind == "point", "cost"]))
         L.append(f"-> best_params.xml" if (CAL_DIR / "best_params.xml").exists() else "")
     else:

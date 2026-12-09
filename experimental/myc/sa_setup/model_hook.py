@@ -380,6 +380,16 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
                 raw["bas_image_share" + sfx] = np.nan
                 raw["bas_image_error"] = traceback.format_exc()[-2000:]
             raw["bas_image_seconds" + sfx] = time.time() - t0
+        # total anastomosis count as Fig. 4 of the paper (Euler faces of the planar skeleton, with and without crossing nodes),
+        # also at t* (the paper subtracts the count at t*). Validation only (config.VALIDATION_OUTPUTS), not a target
+        for h in [0] + hs:
+            sfx = f"_{h:g}h"
+            try:
+                import AMFNetwork as amfn
+                raw.update({"euler_" + k + sfx: v for k, v in
+                            amfn.eulerFaces(mycp, -dish["barrier_thickness"] / 2, t_max=time_star + h / 24.).items()})
+            except Exception:
+                raw["euler_error"] = traceback.format_exc()[-2000:]
         end = f"_{hours:g}h"
         for k in [k for k in raw if k.endswith(end) and k.startswith(("root_eff_", "bas_image_"))]:
             raw[k[:-len(end)]] = raw[k]

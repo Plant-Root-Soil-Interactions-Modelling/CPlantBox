@@ -129,8 +129,11 @@ PARAMETERS: list[Factor] = [
     Factor("B_lmax", (BAS,), "lmax", 0.01, 0.1, log=True, calibrate=True,
            source="no literature value, nominal 0.03 cm; lower bound = dx (one segment)"),
     # ---- shared by runner and BAS ----
-    Factor("ana", (RUNNER, BAS), "ana", 0.3, 1.0, calibrate=True,
-           source="unknown probability of fusion at an encounter (it does not always happen); nominal 0.7, inside the range"),
+    # in the thin layer nearly every 2D crossing is an encounter: alpha ≈ ana (2/π) v ≈ ana × 150 µm/h (Buffon); alpha ≈ 23 µm/h
+    # (tracked tip annihilations, Oyarte Galvez 2025 Fig. 3) needs ana ≈ 0.15–0.2, so the range starts at 0.05 (m4/m5: 0.3)
+    Factor("ana", (RUNNER, BAS), "ana", 0.05, 1.0, calibrate=True,
+           source="unknown probability of fusion at an encounter (it does not always happen); nominal 0.7, inside the range; "
+                  "lower bound 0.05 (alpha target needs ≈ 0.15–0.2)"),
     # capture distance tip -> hypha: larger than the hyphal diameter, tips appear to sense other hyphae; ~100 µm plausible,
     # possibly more (Richter et al. 2024). Prior 50–300 µm as ±2σ (log, centre ≈ 120 µm)
     Factor("distTH", (RUNNER, BAS), "distTH", 0.003, 0.05, log=True, prior=(0.005, 0.03), calibrate=True,
@@ -319,10 +322,16 @@ POOLED_OUTPUTS = ["alpha", "beta", "K1", "K2", "front_velocity", "wave_width"]
 # Image graph at IMAGE_HOURS (evaluate.IMAGE_QUANTITIES), per run like the snapshot outputs: calibration targets with their
 # time course (root_efficiency_rel, bas_share_image, L_RH_image) plus comparison quantities
 IMAGE_OUTPUTS = ["root_efficiency_rel", "bas_share_image", "L_RH_image", "L_BAS_image", "bas_share_subtype_image",
-                 "ana_per_length_rh", "ana_per_length_total", "global_efficiency_rel", "cost_rel"]
+                 "ana_per_length_rh", "ana_per_length_total", "global_efficiency_rel", "cost_rel",
+                 "anastomoses_euler", "anastomoses_euler_fused", "crossings_image"]
 # held back from the calibration for the validation of the calibrated model (Oyarte Galvez et al. 2025, figure e:
-# Ê_g ≈ 0.33, 0.44, 0.53 and Ĉ ≈ 0.1 at 20, 40, 60 h after t*); normalisations assumed: (X - X_MST) / (X_DT - X_MST)
-VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10}}
+# Ê_g ≈ 0.33, 0.44, 0.53 and Ĉ ≈ 0.1 at 20, 40, 60 h after t*); normalisations assumed: (X - X_MST) / (X_DT - X_MST).
+# Total anastomosis count (Fig. 4, Euler faces of the planar skeleton, ≈ 95, 260, 465 minus ≈ 21 at t*): the paper's
+# count is a topological quantity, not the fusion events (alpha comes from tracked tip annihilations); whether its
+# skeleton keeps crossings without fusion as nodes is not certain -> both variants, validation only (2026-12)
+VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10},
+                      "anastomoses_euler": {20: 75., 40: 240., 60: 445.},
+                      "anastomoses_euler_fused": {20: 75., 40: 240., 60: 445.}}
 GLOBAL_EFF_MAX_SOURCES = 300   # random subset of the terminal and root nodes for Ê_g (all pairs would be slow)
 POOL_MIN_RUNS = 3       # fewer finished replicates at a design point: pooled outputs undefined there
 POOL_BOOT = 100
