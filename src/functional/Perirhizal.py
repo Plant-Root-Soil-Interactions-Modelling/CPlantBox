@@ -53,7 +53,7 @@ class PerirhizalPython(Perirhizal):
         
         self.alpha_0 = 0.3 # upper bound for van Genuchten parameter alpha, same value as in van_genuchten.py
         self.h_wilt = -15000 # permanent wilting point of the plant
-        self.Ds0_ref = 1.0e-6 # reference diffusion coefficient of solutes in water [cm2/d]
+        self.Ds0_ref = 1.0 # reference diffusion coefficient of solutes in water [cm2/d]
         self.r0_ref = 1.0e-3 # reference lower bound on the perirhizal radius[cm]
 
     def set_soil(self, sp):
@@ -145,8 +145,14 @@ class PerirhizalPython(Perirhizal):
         rho            geometry factor [1] (outer_radius / inner_radius)
         vg_params      (i,5) or (1,5) size np.array, optionally give arbitrary vg params. Note: Only a global lookup table can be used for them.
         """
-        assert len(rx) == len(sx) == len(inner_kr) == len(rho), "rx, sx, inner_kr, and rho must have the same length. File Perirhizal.py"
-        
+        if hasattr(rx, "__len__"):
+            assert len(rx) == len(sx) == len(inner_kr) == len(rho), "rx, sx, inner_kr, and rho must have the same length. File Perirhizal.py"
+        else:
+            rx = [rx]
+            sx = [sx]
+            inner_kr = [inner_kr]
+            rho = [rho]
+            
         different_vg = False #should the vg parameterisation of Perirhizal.py be substituted?
         multiple_vg = False #are multiple van Genuchten parameterisations used?
         
@@ -216,7 +222,7 @@ class PerirhizalPython(Perirhizal):
         b = 2 * (rho2 - 1) / (1 - 0.53 * 0.53 * rho2 + 2 * rho2 * (np.log(rho) + np.log(0.53)))  # Vanderborgth et al. 2023, Eqn [8]
         fun = lambda x: (inner_kr * rx + b * sx * k_soilfun(sx, x)) / (b * k_soilfun(sx, x) + inner_kr) - x
         
-        if rx == sx:  # degenerate bracket: no gradient, interface equals bulk potential
+        if abs(rx - sx)<0.1:  # degenerate bracket: no gradient, interface equals bulk potential
             return sx  
         rsx = root_scalar(fun, method="brentq", bracket=[min(rx, sx), max(rx, sx)])
         return rsx.root
@@ -417,12 +423,17 @@ class PerirhizalPython(Perirhizal):
             
             Ds0 = self.Ds0_ref 
             #scaling = math.sqrt(Ds[i] / Ds0) # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
-            scaling2 = Ds[i] / Ds0 # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
-            scaling = math.sqrt(scaling2)**2
+            # scaling = Ds[i] / Ds0 # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
+            # scalingf = pow(scaling,-10/3)
+            # 
+            # sp_mod = vg.Parameters([sp.theta_R*scalingf,sp.theta_S*scalingf,sp.alpha,sp.n,sp.Ksat])
             
-            Phi_2[i] = np.clip(Phi_2[i] * (scaling)**2,-1.0e-1,-1.0e-7)
-            Phi_1[i] = np.clip(Phi_1[i],1.0e-7,1.0e-1)
-            Phi_0[i] = np.clip(Phi_0[i] + Phi_1[i] * np.log(scaling),1.0e-3,1.e1)
+            
+            #scaling = math.sqrt(scaling2)**2
+            
+            # Phi_2[i] = np.clip(Phi_2[i] * (scaling)**2,-1.0e-1,-1.0e-7)
+            # Phi_1[i] = np.clip(Phi_1[i],1.0e-7,1.0e-1)
+            # Phi_0[i] = np.clip(Phi_0[i] + Phi_1[i] * np.log(scaling),1.0e-3,1.e1)
             #Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0  
             #waterpotential_func = lambda r : vg.fast_imfp[sp](Phi(r))
             #watercontent_func = lambda r : vg.water_content(waterpotential_func(r),sp)
@@ -431,9 +442,9 @@ class PerirhizalPython(Perirhizal):
             
             
             r_eval[i,:] = np.logspace(np.log10(r_root[i]), np.log10(r_prhiz[i]), num = n_disc_eval)
-            r_eval[i,:] = [r / scaling for r in r_eval[i,:]]
-            r_prhiz[i] = min(r_prhiz[i] / scaling, 1.0)
-            r_root[i] = r_root[i] / scaling
+            # r_eval[i,:] = [r / scaling for r in r_eval[i,:]]
+            # r_prhiz[i] = min(r_prhiz[i] / scaling, 1.0)
+            # r_root[i] = r_root[i] / scaling
             
             #print("Phis", Phi_2, Phi_1, Phi_0, rootwateruptake[i], waterinflow[i], Phi_out[i],  r_root[i], r_prhiz[i])
             
@@ -462,7 +473,7 @@ class PerirhizalPython(Perirhizal):
                 conc_rel_c, conc_mean_c, Uptake_rel_c, Uptake_mean_c, quadratic_rel_c, quadratic_mean_c = conc_rel_c_l[i,:], conc_mean_c_l[i,:], Uptake_rel_c_l[i,:], Uptake_mean_c_l[i,:], quadratic_rel_c_l[i,:], quadratic_mean_c_l[i,:]
             else:
                 r_eval[i,:] = np.logspace(np.log10(r_root[i]), np.log10(r_prhiz[i]), num = n_disc_eval)
-                print("r_eval[i,:]",r_eval[i,:])
+                #print("r_eval[i,:]",r_eval[i,:])
                 #in this case the discretisaiton of r_eval is necessary to compute accurate means
                 conc_rel_c, conc_mean_c, Uptake_rel_c, Uptake_mean_c, quadratic_rel_c, quadratic_mean_c = self.solute_linearequation_sr_(Phi_2[i], Phi_1[i], Phi_0[i], r_eval[i,:], sp)
             #print("concentrations",conc_rel_c[0], conc_mean_c[0], Uptake_rel_c[0], Uptake_mean_c[0], quadratic_rel_c[0], quadratic_mean_c[0])
@@ -544,7 +555,7 @@ class PerirhizalPython(Perirhizal):
             tol = 1e-9 #arbitrary for now, TODO think of a reasonable tolerance
             
             #print("wv", w,v)
-            Vmax[i] = Vmax[i]/scaling2
+            Vmax[i] = Vmax[i]#/scaling2
             
             if abs(w)<tol:
                 rsc[i] = - (Km[i]*v) / (Km[i]*w+v-Vmax[i])
@@ -567,9 +578,9 @@ class PerirhizalPython(Perirhizal):
             
             #print("Uqnoflux", rsc[i], Uptake[i], quadratic_flow[i], noflux[i], c_soil[i])
             
-        return rsc, Uptake*scaling2, quadratic_flow*scaling2, noflux
+        return rsc, Uptake, quadratic_flow, noflux
     
-    def watersolutes_disc(self, Phi_out, rootwateruptake, waterinflow, r_root, r_prhiz, r_eval, Ds0, Uptake, quadratic_flow, noflux, sp):
+    def watersolutes_disc(self, wc_mean, rootwateruptake, waterinflow, r_root, r_prhiz, r_eval, Ds, c_mean, Uptake, influx, sp, vg_params = None):
         """
         given the water and solute uptake data this computes the discretisation of the steady rate solutions
         
@@ -589,23 +600,35 @@ class PerirhizalPython(Perirhizal):
         watercontent, waterpotential, soluteconcentration discretisations
         """
         
+        if not vg_params:
+            vg_params = [sp.theta_R, sp.theta_S, sp.alpha, sp.n, sp.Ksat]
+        print("wc_mean", wc_mean)
+        Phi_soil = self.vg_lookup.global_mfp(self.vg_lookup.pressure_head_(wc_mean, vg_params), np.array([vg_params]))
         #simple computations
         rho = r_prhiz / r_root
-        Phi_0 = Phi_out - 0.5 * (rootwateruptake - waterinflow) / (2*np.pi) * (rho**2) / (1 - rho**2)
+        # Phi_A, Phi_C, Phi_rel = self.determine_mfp_function(Phi_root, Phi_soil, rho)
+        # Phi_out = Phi_rel(1)
+        
+        
+        # Phi_0 = Phi_out - 0.5 * (rootwateruptake - waterinflow) / (2*np.pi) * (rho**2) / (1 - rho**2)
         Phi_1 = waterinflow / (2*np.pi) - (rootwateruptake - waterinflow) / (2*np.pi) * rho**2 / (1 - rho**2)
         Phi_2 = (rootwateruptake - waterinflow) / (2*np.pi) * (rho**2) / (1 - rho**2)
+        # Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0
+        # Phi(0.53r_prhiz) = Phi_soil = Phi_2 * 0.53**2/2 + Phi_1 * np.log(0.53) + Phi_0
+        Phi_0 = Phi_soil -(Phi_2 * 0.53**2/2 + Phi_1 * np.log(0.53))
+        Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0
         
-        print("Before cutoff, Phi_0",Phi_0,"Phi_1",Phi_1,"Phi_2",Phi_2)
-        #Ds0 = self.Ds0_ref 
-        #scaling = math.sqrt(Ds[i] / Ds0) # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
-        scaling2 = Ds0 / self.Ds0_ref # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
-        scaling = math.sqrt(scaling2)**2
-        Phi_2 = np.clip(Phi_2 * ((scaling/r_prhiz)**2),-1.0e-1,-1.0e-7)
-        Phi_1 = np.clip(Phi_1,1.0e-7,1.0e-1)
-        Phi_0 = np.clip(Phi_0 + Phi_1 * np.log(scaling/r_prhiz),1.0e-3,1.e1)
-        print("After cutoff, Phi_0",Phi_0,"Phi_1",Phi_1,"Phi_2",Phi_2)    
-        Uptake = Uptake / scaling2
-        quadratic_flow = quadratic_flow / scaling2
+        # print("Before cutoff, Phi_0",Phi_0,"Phi_1",Phi_1,"Phi_2",Phi_2)
+        # Ds0 = self.Ds0_ref 
+        # scaling = math.sqrt(Ds[i] / Ds0) # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
+        # scaling2 = Ds0 / self.Ds0_ref # Ds_i > Ds0 means scaling >1, the region is modeled to be smaller than it actually is
+        # scaling = math.sqrt(scaling2)**2
+        # Phi_2 = np.clip(Phi_2 * ((scaling/r_prhiz)**2),-1.0e-1,-1.0e-7)
+        # Phi_1 = np.clip(Phi_1,1.0e-7,1.0e-1)
+        # Phi_0 = np.clip(Phi_0 + Phi_1 * np.log(scaling/r_prhiz),1.0e-3,1.e1)
+        # print("After cutoff, Phi_0",Phi_0,"Phi_1",Phi_1,"Phi_2",Phi_2)    
+        # Uptake = Uptake 
+        # quadratic_flow = quadratic_flow 
         
         
         
@@ -616,15 +639,16 @@ class PerirhizalPython(Perirhizal):
         #scaling of the perirhizal zone for the diffusion coefficient
         #scaling = math.sqrt(Ds0 / self.Ds0_ref) # Ds0 > Ds0_ref means scaling >1, the region is modeled to be smaller than it actually is
         #scaling = Ds0 / self.Ds0_ref # Ds0 > Ds0_ref means scaling >1, the region is modeled to be smaller than it actually is
-        r_eval = [r / scaling for r in r_eval]
-        r_prhiz = r_prhiz / scaling
-        r_root = r_root / scaling
+        r_eval = [r for r in r_eval]
+        r_prhiz = r_prhiz 
+        r_root = r_root 
         #Phi_2 = np.clip(Phi_2 * (scaling**2),-0.01,-1.0e-7)
         #Phi_1 = np.clip(Phi_1,1.0e-7,1.0e-2)
         #Phi_0 = np.clip(Phi_0 + Phi_1 * np.log(scaling),1.0e-3,1.0)
         
         
-        Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0  #warning: changing Phi_0 will also change this lambda function
+        # Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0  #warning: changing Phi_0 will also change this lambda function
+        #Phi = lambda r : Phi_rel(r/r_prhiz)
         waterpotential_func = lambda r : vg.fast_imfp[sp](Phi(r))
         watercontent_func = lambda r : vg.water_content(waterpotential_func(r),sp)
         radial_waterflow = lambda r : 2 * np.pi * (Phi_2 * r**2 + Phi_1)
@@ -632,8 +656,10 @@ class PerirhizalPython(Perirhizal):
         waterpotential = np.array([waterpotential_func(r) for r in r_eval])
         
         
-        Uptake = Uptake  *1#scaling
-        quadratic_flow = quadratic_flow  *1#scaling
+        # Uptake = Uptake  *1#scaling
+        # quadratic_flow = quadratic_flow  *1#scaling
+        Uptake = 1
+        quadratic_flow =1
         
         #values necessary for plotting
         n = len(r_eval)
@@ -650,8 +676,9 @@ class PerirhizalPython(Perirhizal):
         else:
             conc_rel_c, conc_mean_c, Uptake_rel_c, Uptake_mean_c, quadratic_rel_c, quadratic_mean_c = self.solute_linearequation_sr_(Phi_2, Phi_1, Phi_0, r_eval, sp)
         
-        soluteconcentration = noflux * conc_rel_c + Uptake * Uptake_rel_c + quadratic_flow * quadratic_rel_c   
-        soluteconcentration_mean = noflux * conc_mean_c + Uptake * Uptake_mean_c + quadratic_flow * quadratic_mean_c    
+        #soluteconcentration = noflux * conc_rel_c + Uptake * Uptake_rel_c + quadratic_flow * quadratic_rel_c   
+        soluteconcentration = 0 * conc_rel_c + Uptake * Uptake_rel_c + quadratic_flow * quadratic_rel_c   
+        soluteconcentration_mean = 0 * conc_mean_c + Uptake * Uptake_mean_c + quadratic_flow * quadratic_mean_c    
         
         return watercontent, waterpotential, soluteconcentration, soluteconcentration_mean
     
@@ -708,6 +735,7 @@ class PerirhizalPython(Perirhizal):
         Phi = lambda r : Phi_2 * r**2/2 + Phi_1 * np.log(r) + Phi_0
         radial_waterflow = lambda r :  2 * np.pi * (Phi_2 * r**2 + Phi_1)
         watercontent = lambda r : vg.water_content(vg.fast_imfp[sp](Phi(r)), sp)
+        #print("watercontent(r)",watercontent(r))
         Ds = lambda r : Ds0 * math.pow(watercontent(r),10/3) / (sp.theta_S**2)
         
         #print("Phi_0",Phi_0,"Phi_1",Phi_1,"Phi_2",Phi_2)
@@ -773,6 +801,18 @@ class PerirhizalPython(Perirhizal):
                        n_approx = 1 means only approximation at the perirhizal radius   
         vg_params      alternative vg parameters of size (1,5) (single different set) or (len(Phi_root),5) (multiple different ones)
         """
+        
+        # in case just numbers are inputed
+        if not hasattr(Phi_root, "__len__"):
+            Phi_root = [Phi_root]
+            Phi_soil = [Phi_soil]
+            r_root = [r_root]
+            r_prhiz = [r_prhiz]
+            c_bulk = [c_bulk]
+            Vmax = [Vmax]
+            Km = [Km]
+            waterflow = [waterflow]
+        
         assert len(Phi_root) == len(Phi_soil) == len(r_root) == len(r_prhiz) == len(c_bulk) == len(Vmax) == len(Km) == len(waterflow), "Phi_root, Phi_soil, r_root, r_prhiz, c_bulk, Vmax, Km and waterflow must have the same length"
         
         n_segments = len(c_bulk)
@@ -859,7 +899,7 @@ class PerirhizalPython(Perirhizal):
         #    Phi_A[i], Phi_C[i] = self.determine_mfp_function(Phi_root[i], Phi_soil[i], rho[i]) #Phi(r/r_prhiz)= A(s^2-ln(s^2))+C
         #    Phi_outer[i] = Phi_A[i] + Phi_C[i]
         
-        Phi_A, Phi_C = self.determine_mfp_function(Phi_root, Phi_soil, rho)
+        Phi_A, Phi_C, _ = self.determine_mfp_function(Phi_root, Phi_soil, rho)
         
         # exp(-D_tilde*(F_func(Phi(r1))-F_func(Phi(r2))))=c(r1)/c(r2)
         # Dtilde can be computed using basic arithmatic
@@ -871,17 +911,17 @@ class PerirhizalPython(Perirhizal):
                 if self.lookup_table_sr_solutes_simp_global:
                     F_func = lambda Phi_ : self.lookup_table_sr_solutes_simp_global((Phi_,np.full(len(Phi_),1-1/vg_params[:,3]),np.full(len(Phi_),vg_params[:,0]/(vg_params[:,1]-vg_params[:,0]))))
                 else:
-                    F_func = lambda Phi_ : np.array([self.integral_AdvectionDiffusion_(Phi,vg.Parameters(vg_params[ind,:])) for ind,Phi in enumerate(Phi_)])
+                    F_func = lambda Phi_ : np.array([self.integral_AdvectionDiffusion_global(Phi,1-1/vg_params[ind,3],vg_params[ind,0]/(vg_params[ind,1]-vg_params[ind,0]))[0] for ind,Phi in enumerate(Phi_)])
             else:
                 if self.lookup_table_sr_solutes_simp_global:
                     F_func = lambda Phi_ : self.lookup_table_sr_solutes_simp_global((Phi_,np.full(len(Phi_),1-1/vg_params[0,3]),np.full(len(Phi_),vg_params[0,0]/(vg_params[0,1]-vg_params[0,0])))) 
                 else:
-                    F_func = lambda Phi_ : np.array([self.integral_AdvectionDiffusion_(Phi,vg.Parameters(vg_params[0,:])) for Phi in Phi_])
+                    F_func = lambda Phi_ : np.array([self.integral_AdvectionDiffusion_global(Phi,1-1/vg_params[0,3],vg_params[0,0]/(vg_params[0,1]-vg_params[0,0]))[0] for Phi in Phi_])
         else:    
             if self.lookup_table_sr_solutes_simp:
                 F_func = lambda Phi_ : self.lookup_table_sr_solutes_simp((Phi_,np.zeros(len(Phi_))))
             else:
-                if self.lookup_table_sr_solutes_simp_global:
+                if self.lookup_table_sr_solutes_simp_global and self.vg_lookup.test_init():
                     F_func = lambda Phi_ : self.lookup_table_sr_solutes_simp_global((Phi_,np.full(len(Phi_),self.sp.m),np.full(len(Phi_),self.sp.theta_R/(self.sp.theta_S-self.sp.theta_R))))  
                 else:
                     F_func = lambda Phi_ : np.array([self.integral_AdvectionDiffusion_(Phi,self.sp) for Phi in Phi_])
@@ -908,7 +948,7 @@ class PerirhizalPython(Perirhizal):
                 if multiple_vg:
                     current_watercontent = self.vg_lookup.water_content_(self.vg_lookup.global_imfp_(Phi_current, vg_params),vg_params)  
                 else:
-                    current_watercontent = self.vg_lookup.water_content_(self.vg_lookup.global_imfp_(Phi_current, vg_params),vg_params)                    
+                    current_watercontent = self.vg_lookup.water_content_(self.vg_lookup.global_imfp_(Phi_current, vg_params),vg_params[0])                    
             else:
                 current_watercontent = vg.water_content(vg.fast_imfp[self.sp](Phi_current),self.sp) #should work as there is a default for the vg params if none are provided
             
@@ -954,24 +994,27 @@ class PerirhizalPython(Perirhizal):
         if Phi_input <=0:
             return 0
         theta_rel = sp.theta_R/(sp.theta_S-sp.theta_R)
-        integral_fun = lambda Phi: pow(theta_rel+vg.effective_saturation(vg.fast_imfp[sp](Phi),sp),-10/3) #TODO: before it was 13/3
-        integral_AdvDiff, _ = integrate.quad(integral_fun, 1.0e-3, Phi_input)
+        integral_fun = lambda Phi: pow(theta_rel+vg.effective_saturation(vg.fast_imfp[sp](Phi*0.3*sp.Ksat/sp.alpha),sp),-10/3)
+        integral_AdvDiff, _ = integrate.quad(integral_fun, 1.0e-3, Phi_input/(0.3*sp.Ksat/sp.alpha))
         
         return integral_AdvDiff
     
-    @staticmethod
+    #@staticmethod
     def integral_AdvectionDiffusion_global(self, Phi_input, m, theta_rel):
         """
         Integral of (D_s(theta_s-theta_r)^(13/3))/(theta*D(theta)) from Phi = 0.001 to Phi_input
 
-        Phi             monotonically rising array of matrix flux potential [cm2/d]
+        Phi_input       monotonically rising array of matrix flux potential [cm2/d]
         theta_rel       based on van Genuchten parameters sp.theta_R/(sp.theta_S-sp.theta_R)
         m               a van Genuchten parameter
         """
         
-        Phi_input = np.clip(Phi_input,1.01e-3,np.inf)
+        mask = Phi_input<=0
+            
+        Phi_input = np.clip(Phi_input,1.01e-7,np.inf)
         vg_dummy = np.array([[0.4*theta_rel, 0.4+0.4*theta_rel, 0.3, 1/(1-m),1]])    
-        #integral_fun = lambda Phi: pow(theta_rel+vg.effective_saturation(vg.fast_imfp[sp](Phi),sp),-10/3) #TODO: before it was 13/3
+        #integral_fun = lambda Phi: pow(theta_rel+vg.effective_saturation(vg.fast_imfp[self.sp](Phi),self.sp),-10/3) #TODO: before it was 13/3
+        #integral_fun = lambda Phi: pow(theta_rel+self.vg_lookup.water_content_([vg.fast_imfp[self.sp](Phi)],vg_dummy)[0]/(vg_dummy[0,1]-vg_dummy[0,0]),-10/3) #TODO: before it was 13/3
         integral_fun = lambda Phi: pow(theta_rel+self.vg_lookup.water_content_(self.vg_lookup.global_imfp_(np.array([Phi]),vg_dummy),vg_dummy)[0]/(vg_dummy[0,1]-vg_dummy[0,0]),-10/3) #TODO: before it was 13/3
         
 
@@ -987,7 +1030,7 @@ class PerirhizalPython(Perirhizal):
             old_integral = integral_AdvDiff[i]
             Phi_old = Phi
             
-            
+        integral_AdvDiff[mask] = 0    
         return integral_AdvDiff
         
     def determine_mfp_function(self, Phi_root, Phi_soil, rho):
@@ -1014,9 +1057,9 @@ class PerirhizalPython(Perirhizal):
         Phi_A = np.clip((Phi_soil-Phi_root) / det, -np.inf, 0.0)
         Phi_C = np.clip((a*Phi_root-c*Phi_soil) / det + c * Phi_A, 1.0e-6, np.inf) - c * Phi_A
         # print("test det", det, Phi_A, Phi_C, Phi_soil, Phi_root, a*Phi_A+Phi_C,c*Phi_A+Phi_C)
-        # Phi = lambda r_rel : Phi_A * ((r_rel)**2/2 - np.log(r_rel)) + Phi_C
+        Phi = lambda r_rel : Phi_A * ((r_rel)**2/2 - np.log(r_rel)) + Phi_C
         
-        return Phi_A, Phi_C# , Phi
+        return Phi_A, Phi_C, Phi
     
     def determine_mfp_function_influx(self, Phi_soil, rootwateruptake, waterinflow, rho):
         """
@@ -1332,10 +1375,10 @@ class PerirhizalPython(Perirhizal):
         theta_reln = 10
         vg_m_n = 100
         
-        theta_rel_int = [0.0,0.2]
-        vg_m_int = [0.1,0.5]
+        theta_rel_int = [0.0,0.3]
+        vg_m_int = [0.1,0.9]
         
-        Phi_ = np.logspace(np.log10(1.0e-9), np.log10(500), Phin)
+        Phi_ = np.logspace(np.log10(1.0e-12), np.log10(500), Phin)
         theta_rel_ = np.linspace(theta_rel_int[0], theta_rel_int[1], theta_reln)
         vg_m_ = np.logspace(np.log10(vg_m_int[0]), np.log10(vg_m_int[1]), vg_m_n)
 
@@ -1350,7 +1393,7 @@ class PerirhizalPython(Perirhizal):
         for j, vg_m in enumerate(vg_m_):
             print(j, " / ", vg_m_n)
             for k, theta_rel in enumerate(theta_rel_):
-                integral_AdvDiff_[:,j,k] = self.integral_AdvectionDiffusion_global(self, Phi_, vg_m, theta_rel)
+                integral_AdvDiff_[:,j,k] = self.integral_AdvectionDiffusion_global(Phi_, vg_m, theta_rel)
         np.savez(filename, integral_AdvDiff_ = integral_AdvDiff_, base_mfp_ = base_mfp_, theta_rel_ = theta_rel_, vg_m_ = vg_m_, soil = list(dummy_sp))
         self.lookup_table_sr_solutes_simp_global = RegularGridInterpolator((base_mfp_,vg_m_,theta_rel_) , integral_AdvDiff_)
         #self.sp = sp
@@ -1540,7 +1583,7 @@ class PerirhizalPython(Perirhizal):
         
         try:
             sx = np.array(sx)
-            mask = inner_kr_ == 0
+            mask = (inner_kr_ == 0)
             inner_kr_[mask] = 1.0e-7
              
             
@@ -1560,7 +1603,7 @@ class PerirhizalPython(Perirhizal):
             # for i, ind in enumerate(indices):
             #     temp[i] = self.soil_root_interface_global_(inner_kr_b[ind],base_mfp[ind],1-1/vg_params[ind,3])*self.alpha_0/vg_params[ind,2]
             #lookup table
-            print("interval mfp", np.min(base_mfp), np.max(base_mfp))
+            # print("interval mfp", np.min(base_mfp), np.max(base_mfp))
             if np.size(vg_params,axis = 0)==1:
                 rsx = self.lookup_table_global((1-1/vg_params[0,3], inner_kr_b[:], base_mfp[:]))*self.alpha_0/vg_params[0,2]
             else:

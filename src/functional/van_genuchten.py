@@ -32,7 +32,7 @@ class Parameters:
         self.theta_R = p[0]
         self.theta_S = p[1]
         self.alpha = p[2]  # [1/cm]
-        #self.alpha_0 = 0.3 # upper bound for alpha, same value as in Perirhizal.py
+        self.alpha_0 = 0.3 # upper bound for alpha, same value as in Perirhizal.py
         self.n = p[3]
         self.m = 1. - 1. / self.n
         self.Ksat = p[4]
@@ -135,7 +135,7 @@ def hydraulic_conductivity(h, sp):
 
 def matric_flux_potential(h, sp):
     """ returns the matric flux potential [cm2/day] for a matric potential [cm]"""
-    hmin = -16000
+    hmin = -16000*(sp.Ksat*sp.alpha/sp.alpha_0) #make integral lower bound independent of van Genuchten parameter set
     K = lambda h: hydraulic_conductivity(h, sp)  # integrand
     MFP, _ = integrate.quad(K, hmin, h)
     return MFP
@@ -143,7 +143,7 @@ def matric_flux_potential(h, sp):
 
 def matric_potential_mfp(mfp, sp):
     """ returns the matric potential [cm] from the matric flux potential [cm2/day]"""
-    hmin = -16000  # needed to make hmin larger or else brent did not find a solution
+    hmin = -16000*(sp.Ksat*sp.alpha/sp.alpha_0)  # needed to make hmin larger or else brent did not find a solution
     mfp_ = lambda psi: matric_flux_potential(psi, sp) - mfp
     h = optimize.brentq(mfp_, hmin, 0)
     return h
@@ -188,11 +188,17 @@ def create_mfp_lookup(sp, wilting_point = -16000, n = 16001, verbose = True):
 # location where lookup tables for the matrix flux potential and its inverse can be saved for all van genuchten parameter
 class global_lookup:
     def __init__(self):
-        global_mfp_red = None
-        global_imfp = None
+        self.global_mfp_red = None
+        self.global_imfp = None
         
         self.alpha_0 = 0.3 # upper bound for van Genuchten parameter alpha, same value as in van_genuchten.py
     
+    def test_init(self):
+        bool_initialized = False
+        if self.global_mfp_red and self.global_imfp:
+            bool_initialized = True
+        return bool_initialized
+        
     def open_mfp_global_lookup(self, filename: str):
         """ loads lookup tables for all van Genuchten parameters to use global_mfp, global_imfp """
         npzfile = np.load(filename + ".npz")
@@ -209,7 +215,7 @@ class global_lookup:
             
         h_int = [-15000.0*1.0, -0.1*0.01] # the factor 0.01 stems from differences in alpha as here alpha/alpha0*h is inputed, assume 0.01<alpha/alpha0<=1
         vg_m_int = [0.01,0.99]
-        mfp_simp_int = [1.0e-9, 500]
+        mfp_simp_int = [1.0e-12, 500]
         
         h_n = 200
         vg_m_n = 100
@@ -250,6 +256,8 @@ class global_lookup:
         A single van Genuchten parameter set (array size [1,5]) is also allowed. In that case h_ is a single number
         """
         
+        #TODO: test all the functions in here and compare them to the standalone ones
+        # that is a good opporunity to give  atutorial on them
         
         if not self.global_mfp_red:
             print("Error in file van_genuchten.py, the lookup table global_mfp needs to be constructed before using the method global_mfp.")
@@ -262,7 +270,8 @@ class global_lookup:
             #print("Something happened I guess", vg_parameters_[0,2],vg_parameters_[0,3], 1-1/vg_parameters_[0,3],vg_parameters_[0,4])
             #different_vg = False
             #mfp_func = lambda i: vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((h_[i],1-1/vg_parameters_[0,3])) #Ksat * alpha_0/alpha *mfp_red
-            mfp = np.array(vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((vg_parameters_[0,2]/self.alpha_0*h_,1-1/vg_parameters_[0,3])))
+            print("abc",vg_parameters_[0,2]/self.alpha_0,h_[0],1-1/vg_parameters_[0,3])
+            mfp = np.array(vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red((vg_parameters_[0,2]/self.alpha_0*h_[0],1-1/vg_parameters_[0,3])))
             # print("Something happened I guess", h_[1],mfp[1], vg_parameters_[0,4]*self.alpha_0/vg_parameters_[0,2]*self.global_mfp_red(([vg_parameters_[0,2]/self.alpha_0*h_[1]],1-1/vg_parameters_[0,3])), matric_flux_potential(h_[1], Parameters(vg_parameters_[0,:])))
         else:
             assert len(h_) == np.size(vg_parameters_,0), "h_ and vg_parameters_ must have the same length"
@@ -286,9 +295,9 @@ class global_lookup:
         if not self.global_imfp:
             print("Error in file van_genuchten.py, the lookup table global_imfp needs to be constructed before using the method global_imfp.")
         
-        different_vg = False # are there different van Genuchten parameters?
+        #multiple_vg = False # are there multiple van Genuchten parameters?
         if np.size(vg_parameters_, axis = 0)==1:
-            different_vg = False
+            #multiple_vg = False
             # imfp_func = lambda i: self.global_imfp((vg_parameters_[0,2]/(self.alpha_0*vg_parameters_[0,4])*mfp_[i],1-1/vg_parameters_[0,3])) #mfp_red_inv(alpha/(alpha_0 * Ksat) * mfp)
             imfp = self.global_imfp((vg_parameters_[0,2]/(self.alpha_0*vg_parameters_[0,4])*mfp_[:],1-1/vg_parameters_[0,3])) #mfp_red_inv(alpha/(alpha_0 * Ksat) * mfp)
         else:
@@ -316,7 +325,7 @@ class global_lookup:
         h_ = np.clip(h_,-np.inf,-0.0)
         
         multiple_vg = False # are there multiple van Genuchten parameters?
-        if np.size(vg_parameters_)==[5]:
+        if np.size(vg_parameters_, axis = 0)==5:
             multiple_vg = False
             watercontent_func = lambda i: vg_parameters_[0] + (vg_parameters_[1] - vg_parameters_[0]) / pow(1. + pow(vg_parameters_[2] * abs(h_[i]), vg_parameters_[3]), 1-1/vg_parameters_[3]) # theta_R + (theta_S - theta_R) / (pow(1+pow(alpha*h,n),m)
         else:
@@ -334,18 +343,20 @@ class global_lookup:
         vg_parameters_ : array of size (n_inputs,5) containing the 5 van Genuchten parameters in each line. 
         A single van Genuchten parameter set (array size [5]) is also allowed.
         """
-        
+        if not hasattr(wc_, "__len__"):
+            wc_ = [wc_]
         multiple_vg = False # are there multiple van Genuchten parameters?
-        if size(vg_parameters_)==[5]:
+        if np.size(vg_parameters_)==5:
             multiple_vg = False
-            wc_ = np.clip(wc_, vg_parameters[0], vg_parameters[1])
-            pressure_head_func = lambda i: -pow(pow((vg_parameters_[1] - vg_parameters_[0]) / (wc_[i] - vg_parameters_[0]), 1 - vg_parameters_[3]) - 1., 1. / vg_parameters_[3]) / vg_parameters_[2] # -pow(pow((theta_S - theta_R) / (theta - theta_R), (1. / m)) - 1., 1. / n) / alpha; 1-n = (1. / m)
+            wc_ = np.clip(wc_, vg_parameters_[0], vg_parameters_[1])
+            print("wc_[i] - vg_parameters_[0]",wc_[0] , vg_parameters_[0])
+            pressure_head_func = lambda i: -pow(pow((vg_parameters_[1] - vg_parameters_[0]) / (wc_[i] - vg_parameters_[0]), 1 / (1. - 1/vg_parameters_[3])) - 1., 1. / vg_parameters_[3]) / vg_parameters_[2] # -pow(pow((theta_S - theta_R) / (theta - theta_R), (1. / m)) - 1., 1. / n) / alpha; 1-n = (1. / m)
         else:
-            assert len(h_) == size(vg_parameters_,0), "wc_ and vg_parameters_ must have the same length"
-            wc_ = np.clip(wc_, vg_parameters[:,0], vg_parameters[:,1])
-            pressure_head_func = lambda i: -pow(pow((vg_parameters_[i,1] - vg_parameters_[i,0]) / (wc_[i] - vg_parameters_[i,0]), 1 - vg_parameters_[i,3]) - 1., 1. / vg_parameters_[i,3]) / vg_parameters_[i,2] # -pow(pow((theta_S - theta_R) / (theta - theta_R), (1. / m)) - 1., 1. / n) / alpha; 1-n = (1. / m)
+            assert len(wc_) == size(vg_parameters_,0), "wc_ and vg_parameters_ must have the same length"
+            wc_ = np.clip(wc_, vg_parameters_[:,0], vg_parameters_[:,1])
+            pressure_head_func = lambda i: -pow(pow((vg_parameters_[i,1] - vg_parameters_[i,0]) / (wc_[i] - vg_parameters_[i,0]), 1 / (1. - 1/vg_parameters_[i,3])) - 1., 1. / vg_parameters_[i,3]) / vg_parameters_[i,2] # -pow(pow((theta_S - theta_R) / (theta - theta_R), (1. / m)) - 1., 1. / n) / alpha; 1-n = (1. / m)
        
-        n_inputs = len(h_)
+        n_inputs = len(wc_)
         pressure_head_ = np.array([pressure_head_func(i) for i in range(n_inputs)])
         return pressure_head_
 
