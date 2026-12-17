@@ -656,8 +656,11 @@ def save_jacobian(J):
 # --------------------------------------------------------------------------
 # Solving
 # --------------------------------------------------------------------------
+START = {}   # --start name=value: start point instead of the nominal value (e.g. from a first evaluation)
+
+
 def calibrate(residual):
-    u0 = np.clip(to_unit([spec_nominal(p) for p in PARAMS]), 0.02, 0.98)
+    u0 = np.clip(to_unit([START.get(p.name, spec_nominal(p)) for p in PARAMS]), 0.02, 0.98)
     try:
         res = least_squares(residual, u0, jac=residual.jac, bounds=(0., 1.), method="trf",
                             x_scale=1.0, max_nfev=MAX_NFEV, verbose=1)
@@ -811,6 +814,8 @@ if __name__ == "__main__":
     ap.add_argument("--profile", type=float, metavar="VALUE",
                     help=f"ridge point: fix {config.PROFILE_PARAM} at VALUE [cm] and calibrate the others to their minimum "
                          f"(implies --full); grid: config.PROFILE_VALUES")
+    ap.add_argument("--start", nargs="+", default=[], metavar="NAME=VALUE",
+                    help="start point of free parameters (physical values), e.g. --start ana=0.15 R_ln=0.14")
     ap.add_argument("--profile-summary", action="store_true",
                     help="collect the ridge points (calibration/ridge/profile_*): ridge.csv, ridge.png, ridge.txt")
     a = ap.parse_args()
@@ -825,6 +830,14 @@ if __name__ == "__main__":
     STOP_AT_TOLERANCE = not (a.full or a.profile is not None)
     if a.profile is not None:
         set_profile(a.profile)
+    for s in a.start:
+        name, _, val = s.partition("=")
+        p = next((q for q in PARAMS if q.name == name), None)
+        if p is None or not val:
+            raise SystemExit(f"--start {s}: give NAME=VALUE for a free parameter ({', '.join(q.name for q in PARAMS)})")
+        if not p.low <= float(val) <= p.high:
+            raise SystemExit(f"--start {s}: outside the range [{p.low:g}, {p.high:g}]")
+        START[name] = float(val)
     determined = check(a.procs)
     if not a.check:
         if not determined and not a.allow_underdetermined:
