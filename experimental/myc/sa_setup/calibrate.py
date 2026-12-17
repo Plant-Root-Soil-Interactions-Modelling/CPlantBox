@@ -201,6 +201,10 @@ NAN_PENALTY = 10.             # F_i for undefined outputs (fit failed), so that 
 # True: stop at the first point with all |F| <= 1 (cheap). False (--full): go on to the minimum of |F|² + |z|², so that
 # the result does not depend on where the search entered the tolerance region and the ±1σ in report.txt refer to the minimum
 STOP_AT_TOLERANCE = True
+# True: every new point is simulated together with its difference points (one round of (n+1) × seeds runs instead of two
+# rounds, the point alone leaves most cores idle). A rejected trial step wastes its difference runs, the wall time per
+# iteration is about halved. Results are the same (deterministic, cached)
+SPECULATIVE_JACOBIAN = True
 N_BOOT = 200
 # Outputs of this setup (reduced parameters, 2026-12) in calibration/ridge/, the earlier calibration in calibration/ stays.
 # The runs are shared by all profile points (runs/<key>, key from ALL parameter values written to the XML)
@@ -383,7 +387,7 @@ class Residual:
 
     def __init__(self, pool, n_seeds, hours):
         self.pool, self.seeds, self.hours = pool, [SEED0 + i for i in range(n_seeds)], hours
-        self.records, self.cache = [], {}
+        self.records, self.cache, self.point_keys = [], {}, set()
         self.best = None    # (|F|, u, F)
         self.errors, self.eff_errors = Counter(), Counter()   # error messages of the runs and of the root efficiency
         self.n_runs, self.J, self.status, self.t_start = 0, None, "running", time.time()
@@ -393,8 +397,9 @@ class Residual:
         return hashlib.md5(json.dumps([upd, self.hours, list(config.IMAGE_HOURS), RAW_VERSION]).encode()).hexdigest()[:10]
 
     def evaluate(self, us, kind):
-        """F for several points; already computed ones from the cache."""
-        todo = [u for u in us if self.key(u) not in self.cache]
+        """F for several points; already computed ones from the cache. kind: one label or one per point."""
+        kinds = dict(zip((self.key(u) for u in us), [kind] * len(us) if isinstance(kind, str) else kind))
+        todo = list({self.key(u): u for u in us if self.key(u) not in self.cache}.values())
         jobs, owner = [], []
         for i, u in enumerate(todo):
             upd = xml_updates(to_phys(u))
@@ -408,8 +413,14 @@ class Residual:
         self.errors.update(e for _, e in results if e)
         for i, u in enumerate(todo):
             mine = [p for (p, _), o in zip(results, owner) if o == i and p]
-            self.cache[self.key(u)] = self.score(u, mine, kind, minutes)
+            self.cache[self.key(u)] = self.score(u, mine, kinds[self.key(u)], minutes)
         return [self.cache[self.key(u)] for u in us]
+
+    @staticmethod
+    def diff_points(u):
+        """Step per parameter (backward at the upper bound) and the difference points."""
+        h = np.where(u + DIFF_STEP <= 1, DIFF_STEP, -DIFF_STEP)
+        return h, [u + h[j] * np.eye(len(u))[j] for j in range(len(u))]
 
     def score(self, u, paths, kind, minutes):
         labels = [t.label for t in TARGETS]
@@ -445,9 +456,14 @@ class Residual:
 
     def targets(self, u):
         """Residuals of the targets (undefined -> NAN_PENALTY); convergence when all targets are within tolerance."""
-        F = self.evaluate([u], "point")[0]
+        if SPECULATIVE_JACOBIAN:   # the difference points in the same round (cached for jac)
+            _, pts = self.diff_points(u)
+            F = self.evaluate([u] + pts, ["point"] + ["diff"] * len(pts))[0]
+        else:
+            F = self.evaluate([u], "point")[0]
+        self.point_keys.add(self.key(u))
         if not np.all(np.isfinite(F)):
-            if len(self.records) == 1:
+            if len(self.point_keys) == 1:   # the start point
                 raise SystemExit("Not all outputs are defined at the start point (fits failed or too many runs "
                                  "without t*). Try more seeds (--seeds) or a longer simulation (--hours).")
             return np.where(np.isfinite(F), F, NAN_PENALTY)
@@ -463,8 +479,7 @@ class Residual:
     def jac(self, u):
         """Targets: forward differences, all points in parallel, backward at the upper bound. Priors: analytic."""
         F0 = self.targets(u)
-        h = np.where(u + DIFF_STEP <= 1, DIFF_STEP, -DIFF_STEP)
-        pts = [u + h[j] * np.eye(len(u))[j] for j in range(len(u))]
+        h, pts = self.diff_points(u)
         Fs = self.evaluate(pts, "diff")
         J = np.column_stack([(np.where(np.isfinite(Fj), Fj, F0) - F0) / h[j] for j, Fj in enumerate(Fs)])
         save_jacobian(J)
@@ -523,7 +538,7 @@ def write_report(r, status=None):
                  "Just resubmit, finished runs are reused.)")
     n_pts = int((recs["kind"] == "point").sum()) if len(recs) else 0
     n_prior = sum(1 for p in PARAMS if prior_spec(p))
-    n_lit = sum(1 for p in PARAMS if p.prior is not None)
+    n_lit = sum(1 for p in PARAMS if p.prior is not None) if USE_PRIORS else 0
     L += [f"{len(PARAMS)} parameters, {len(TARGETS)} targets, {n_prior} priors ({n_lit} literature)"
           f"{' (UNDERDETERMINED)' if len(TARGETS) + n_prior < len(PARAMS) else ''}, {len(r.seeds)} seeds, {r.hours} h after t*",
           f"Evaluations {len(recs)} ({n_pts} iteration points, {len(recs) - n_pts} difference points), runs {r.n_runs}",
@@ -771,8 +786,10 @@ def check(procs):
     print(f"between_cv from {BETWEEN_CV_FILE}: " + (", ".join(f"{k} {v:.3f}" for k, v in BETWEEN_CV_USED.items())
                                                     if BETWEEN_CV_USED else "none (file missing or all set by hand)"))
     rounds = math.ceil(len(PARAMS) * N_SEEDS / procs)
-    print(f"Per iteration: 1 point + {len(PARAMS)} difference points = {(len(PARAMS) + 1) * N_SEEDS} runs, "
-          f"with {procs} cores 1 + {rounds} rounds of ~0.75 h")
+    n_runs = (len(PARAMS) + 1) * N_SEEDS
+    print(f"Per iteration: 1 point + {len(PARAMS)} difference points = {n_runs} runs, with {procs} cores "
+          + (f"{math.ceil(n_runs / procs)} round(s) (point and differences together, SPECULATIVE_JACOBIAN)"
+             if SPECULATIVE_JACOBIAN else f"1 + {rounds} rounds"))
     n_prior = sum(1 for p in PARAMS if prior_spec(p))
     print(f"Equations: {len(TARGETS)} targets + {n_prior} priors for {len(PARAMS)} parameters")
     if len(TARGETS) + n_prior < len(PARAMS):
