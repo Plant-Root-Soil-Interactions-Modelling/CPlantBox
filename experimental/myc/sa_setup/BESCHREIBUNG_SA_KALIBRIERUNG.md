@@ -378,6 +378,23 @@ pro Ziel im Feld `source`.
   dafür still die Euler-Flächen des planaren Skeletts mit und ohne Kreuzungsknoten (`euler_*` in `raw.npz`, keine Ausgabe).
   ana-Bereich 0.05–1, weil alpha im Modell bei ana ≥ 0.3 deutlich zu hoch lag.
 
+- **Seit der Reduktion (2026-12) Validierung statt Ziel:** front_velocity, branch_angle_rh/bas, persistence_length,
+  L_RH_image, root_efficiency_rel (siehe C20). Ziele sind nur noch alpha, beta und bas_share_image.
+
+### C20 Reduzierte Kalibrierung und Kamm ana–distTH (2026-12)
+- **Frei, je ein Ziel:** R_ln → beta, B_lmax → bas_share_image, ana und distTH → alpha. Keine Priors (`USE_PRIORS = False`).
+- **Fest aus Daten/Literatur:** R_v = B_v = 240 µm/h (gemessen), R_theta 73°, B_theta 80° (gemessen, `cal_value`; die
+  Kalibrierung mit 11 Parametern landete bei 74.6° / 80.3°), R_succ_BAS 0.75 (Schätzung der Autoren), R_hlt 8 d
+  (Literaturspanne), R_tropismN 4 (Persistenzlänge kein Ziel mehr), B_b 0.96 /d (b·lmax/v ≈ 0.05 Teilungen pro BAS).
+- **Alle festen Werte werden ins XML geschrieben**, wie in den SA-Designs. Vorher blieb anaMinDist in der Kalibrierung auf
+  dem Wert für nominales distTH und theta, auch wenn distTH variiert wurde; jetzt folgt es (`ana_L_scale` = 3 × abgeleitet).
+- **Kamm:** alpha ≈ ana × Begegnungsrate bei distTH, die Daten bestimmen nur die Kombination. encounter_C trennt nicht (es
+  ist alpha mit anderer Gewichtung). Ein Prior auf distTH würde die Aufteilung festlegen, ohne dass Daten dahinterstehen.
+  Stattdessen Profil: distTH fest auf `config.PROFILE_VALUES` (30–500 µm), je eine Kalibrierung der übrigen drei bis zum
+  Minimum (`--profile`). Ergebnis ist die Kurve ana(distTH) mit Kosten und Validierung entlang des Kamms
+  (`--profile-summary`). Unterscheiden sich die Validierungsgrößen entlang des Kamms nicht, ist die Aufteilung für die
+  Ergebnisse unerheblich; endet der Kamm an einer Grenze (ana = 1), ist das der kleinste mit alpha verträgliche distTH.
+
 ### C17 Identifizierbarkeit
 `report.txt` zeigt pro Parameter den **Datenanteil** = (JᵀJ)_jj / ((JᵀJ)_jj + (PᵀP)_jj): wie viel Information von den Zielen
 statt vom Prior kommt; < 0.5 wird als „durch den Prior bestimmt“ markiert.

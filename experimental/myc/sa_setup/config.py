@@ -69,6 +69,9 @@ class Factor:
     also: tuple = ()                # further <parameter>s of the same subtypes that get the same value (lb = ln)
     prior: tuple | None = None      # calibration: (lo, hi) literature range as ±2σ (log parameters: in log); None = weak prior
     calibrate: bool = False         # calibration: free parameter (True) or fixed at the nominal value (False)
+    # calibration only: value of a FIXED parameter if it is not the nominal value (e.g. a measured angle); the SA keeps the
+    # nominal value of the template XML
+    cal_value: float | None = None
 
 
 def _pm(rel, nominal):
@@ -85,18 +88,20 @@ THETA_SRC = ("emergence angle of the model (3D); the measured angles (Oyarte Gal
 
 # --------------------------------------------------------------------------
 # PARAMETERS: ONE list for SA and calibration (B13). Range = Morris range = calibration search range.
-# calibrate=True: free in the calibration, False: fixed at the nominal value there (still varied in the SA).
+# calibrate=True: free in the calibration, False: fixed there at cal_value, else at the nominal value (still varied in the SA).
 # Choose by hand after the Morris screening (analyze_morris.py writes a suggestion, morris_calibration_suggestion.csv).
-# Choice after Morris m5 (analyze_morris_steps.py, EEs per step, all of calibrate.TARGETS): free R_v, R_hlt, R_ln, R_theta
-# (branch_angle_rh), R_tropismN (persistence_length), R_succ_BAS, B_v, B_theta (branch_angle_bas), B_lmax, ana (no data on
-# the fusion probability), distTH; fixed: no target above noise (B_hlt, B_tropismN), only one target at one time
-# (ana_L_scale: Ê_r@40h), acts mainly through the image classification (R_a, B_a: radius/width), weak effects ≤ 0.3 of
-# the largest μ* (R_lmax, B_b: bas_share is carried by B_lmax, v_cv).
+# Choice 2026-12 (reduced, one target per free parameter): free R_ln (beta), ana (alpha), distTH (alpha), B_lmax (bas_share).
+# ana and distTH act on alpha almost only as a product: the data do not separate them. calibrate.py --profile fixes distTH
+# on a grid (config.PROFILE_VALUES) and calibrates the rest: the ridge of equally good (ana, distTH) pairs is reported, not
+# one point. Fixed from data / literature: R_v, B_v (measured 240 µm/h = nominal), R_theta 73°, B_theta 80° (measured,
+# cal_value), R_succ_BAS 0.75 (estimate of the authors), R_hlt 8 d (literature range), R_tropismN 4 (no target any more).
+# Fixed as before: no target above noise (B_hlt, B_tropismN), ana_L_scale, R_a, B_a, R_lmax, B_b (b lmax / v ≈ 0.05
+# splits per BAS: the size of the BAS is set by B_lmax), v_cv.
 # --------------------------------------------------------------------------
 PARAMETERS: list[Factor] = [
     # ---- RunnerHyphae (subType 1, lateral branching, b_prob = 0) ----
-    Factor("R_v", (RUNNER,), "v", 0.432, 0.72, prior=(0.432, 0.72), calibrate=True, source=V_SOURCE),
-    Factor("R_hlt", (RUNNER,), "hlt", 4.0, 12.5, prior=(4.0, 12.5), calibrate=True,
+    Factor("R_v", (RUNNER,), "v", 0.432, 0.72, prior=(0.432, 0.72), source=V_SOURCE),
+    Factor("R_hlt", (RUNNER,), "hlt", 4.0, 12.5, prior=(4.0, 12.5),
            source="SA range Schnepf 2016 4–10 d, death rates Schnepf 2008 4–12.5 d; range = prior"),
     Factor("R_lmax", (RUNNER,), "lmax", 2.0, 5.0, calibrate=False,
            source="not in the literature; estimate v × lifetime (1.7–9 cm with the R_v, R_hlt ranges), runner persistence "
@@ -107,21 +112,21 @@ PARAMETERS: list[Factor] = [
                   "Oyarte Galvez 2025 estimate 3/4 of the branches are BAS -> 4–6 mm between runner branches × 0.25); "
                   "prior 0.5–2 mm. The runner branching (≈ 4 %/h ≈ v (1 − successor) / ln) is the target beta and is "
                   "not in the prior again; lb coupled to ln"),
-    Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
-    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0, calibrate=True,
-           source="estimate; the persistence length of the runners (≥ 10 cm, Ext. Data Fig. 11a) is a calibration target"),
-    Factor("R_succ_BAS", (RUNNER,), "successor", 0.5, 0.95, calibrate=True,
+    Factor("R_theta", (RUNNER,), "theta", deg(40), deg(100), cal_value=deg(73), source=THETA_SRC),
+    Factor("R_tropismN", (RUNNER,), "tropismN", 1.0, 8.0,
+           source="estimate; the persistence length of the runners (≥ 10 cm, Ext. Data Fig. 11a) is validation only"),
+    Factor("R_succ_BAS", (RUNNER,), "successor", 0.5, 0.95,
            source="estimate: share of BAS among the runner laterals, nominal 0.75"),
     Factor("R_a", (RUNNER,), "a", 0.001, 0.01, log=True, prior=(0.0025, 0.01), calibrate=False,
            source="radius 50 µm (Schnepf et al. 2017), prior factor 2; lower bound 10 µm (Bago et al. 1998: diameter > 20 µm)"),
     # ---- BAS (subType 2, tip splitting, b_prob = 1) ----
-    Factor("B_v", (BAS,), "v", 0.432, 0.72, prior=(0.432, 0.72), calibrate=True, source=V_SOURCE),
-    # B_b without literature prior: the measurement (Oyarte Galvez 2025) is already the target beta, it would count twice
+    Factor("B_v", (BAS,), "v", 0.432, 0.72, prior=(0.432, 0.72), source=V_SOURCE),
+    # B_b: no own measurement (the target beta counts the runner branching only); b lmax / v ≈ 0.05 splits per BAS
     Factor("B_b", (BAS,), "b", 0.3, 2.0, log=True, calibrate=False,
-           source="tip splitting rate; branching rate ≈ 0.044 h⁻¹ ≈ 1.05 /d (Oyarte Galvez et al. 2025) is the target beta"),
+           source="tip splitting rate, estimate; acts little because a BAS splits only while it grows (until lmax)"),
     Factor("B_hlt", (BAS,), "hlt", 3.0, 12.0, prior=(5.0, 9.0), calibrate=False,
            source="BAS degenerate after ~7 d (Bago 1998; Kokkoris 2026)"),
-    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), calibrate=True, source=THETA_SRC),
+    Factor("B_theta", (BAS,), "theta", deg(40), deg(100), cal_value=deg(80), source=THETA_SRC),
     Factor("B_tropismN", (BAS,), "tropismN", 0.5, 4.0, calibrate=False, source="estimate"),
     Factor("B_a", (BAS,), "a", 0.00005, 0.005, log=True, prior=(0.0001, 0.0005), calibrate=False,
            source="diameter 2–10 µm = radius 1–5 µm (Bago et al. 1998, Mycologia, doi 10.1080/00275514.1998.12026878)"),
@@ -325,12 +330,24 @@ IMAGE_OUTPUTS = ["root_efficiency_rel", "bas_share_image", "L_RH_image", "L_BAS_
                  "ana_per_length_rh", "ana_per_length_total", "global_efficiency_rel", "cost_rel"]
 # held back from the calibration for the validation of the calibrated model (Oyarte Galvez et al. 2025, figure e:
 # Ê_g ≈ 0.33, 0.44, 0.53 and Ĉ ≈ 0.1 at 20, 40, 60 h after t*); normalisations assumed: (X - X_MST) / (X_DT - X_MST)
-VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10}}
+VALIDATION_OUTPUTS = {"global_efficiency_rel": {20: 0.33, 40: 0.44, 60: 0.53}, "cost_rel": {20: 0.10, 40: 0.10, 60: 0.10},
+                      # targets until 2026-12, validation since the reduction to one target per free parameter
+                      "L_RH_image": {20: 280.0, 40: 500.0, 60: 850.0},
+                      "root_efficiency_rel": {20: 0.69, 40: 0.665, 60: 0.63}}
 # wave quantities held back for the validation (2026-12): the calibration fits the rates alpha, beta and the wave speed;
 # in the travelling-wave model of the paper the saturation density and the tip peak follow from them (K1 ≈ beta / alpha),
 # and the tip speed at the front from v. Values of Oyarte Galvez et al. 2025 (one colony each):
 # K1 Fig. 2c ≈ 1400 µm mm⁻², K2 Fig. 2b 0.1–0.2 mm⁻², front_tip_speed Fig. 2d ≈ 300 µm/h
-VALIDATION_WAVE = {"K1": 1400.0, "K2": 0.15, "front_tip_speed": 300.0}
+VALIDATION_WAVE = {"K1": 1400.0, "K2": 0.15, "front_tip_speed": 300.0,
+                   # targets until 2026-12: v, theta are fixed at the measured values, R_tropismN at the nominal value.
+                   # front_velocity Fig. 2d ≈ 280 µm/h = 6.72 mm/d; angles Ext. Data Fig. 11b; persistence length
+                   # Ext. Data Fig. 11a ≥ 10 cm (lower bound)
+                   "front_velocity": 280e-3 * 24, "branch_angle_rh": 73.0, "branch_angle_bas": 80.0,
+                   "persistence_length": 10.0}
+# Ridge of ana and distTH (calibrate.py --profile <distTH>): distTH values [cm], one calibration of the other free
+# parameters each (30 to 500 µm, log, over the search range of distTH)
+PROFILE_PARAM = "distTH"
+PROFILE_VALUES = [0.003, 0.006, 0.012, 0.025, 0.05]
 GLOBAL_EFF_MAX_SOURCES = 300   # random subset of the terminal and root nodes for Ê_g (all pairs would be slow)
 POOL_MIN_RUNS = 3       # fewer finished replicates at a design point: pooled outputs undefined there
 POOL_BOOT = 100

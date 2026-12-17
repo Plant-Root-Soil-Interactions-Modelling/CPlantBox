@@ -294,6 +294,29 @@ They only show the format, their content means nothing.
 
 ## Calibration (`calibrate.py`)
 
+**Current setup (2026-12, reduced): four free parameters, one target each, no priors** (`USE_PRIORS = False`):
+R_ln -> `beta`, B_lmax -> `bas_share_image` (20/40/60 h), ana and distTH -> `alpha`. Fixed: R_v = B_v = 0.576 cm/d
+(measured 240 µm/h), R_theta 73° and B_theta 80° (measured, `Factor.cal_value`; the SA keeps the nominal 60°),
+R_succ_BAS 0.75, R_hlt 8 d, R_tropismN 4, B_b 0.96 /d and the other fixed ones at their nominal values. All fixed values are
+written into the XML (as in the SA designs), so anaMinDist (`ana_L_scale` × derived) follows the actual distTH and theta.
+Validation only (`config.VALIDATION_WAVE`, `VALIDATION_OUTPUTS`): K1, K2, front_tip_speed, front_velocity, branch angles,
+persistence length, L_RH_image, root and global efficiency, cost.
+**ana and distTH** act on alpha almost only as a product (α ≈ ana × encounter rate at distTH), the data do not separate them.
+No prior decides between them: the **ridge** is profiled. `--profile <distTH>` fixes distTH and calibrates R_ln, ana,
+B_lmax to the minimum (implies `--full`); `--profile-summary` collects all points into `calibration/ridge/ridge.{csv,txt,png}`
+(calibrated values, cost, F per target and validation along the ridge). Outputs in `calibration/ridge/` (runs shared in
+`ridge/runs/`), the earlier calibration in `calibration/` is not touched.
+
+```bash
+cd ~
+for v in 0.003 0.006 0.012 0.025 0.05; do      # config.PROFILE_VALUES, 30–500 µm
+    sbatch --cpus-per-task=64 calibrate.sbatch --profile $v
+done
+sbatch sa_run.sbatch calibrate.py --profile-summary   # after (or during) the runs
+```
+
+The text below describes the general method and the earlier 11-parameter setup with priors.
+
 Root finding `F(x) = 0` with `F_i = log(y_i / y*_i) / log(1 + tol_i)`. A target counts as
 reached when |F_i| ≤ 1. Solved with `scipy.optimize.least_squares` (TRF, box bounds)
 in the normalised parameter space. The Jacobian comes from large forward differences (≈ 0.15),

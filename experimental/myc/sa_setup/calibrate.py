@@ -4,6 +4,12 @@ Calibration of the hyphal parameters to target values as a root-finding problem,
     python calibrate.py --check            # print parameters, targets, start point, cost
     python calibrate.py                    # calibration (under SLURM: sbatch calibrate.sbatch)
     python calibrate.py --seeds 8 --max-nfev 10
+    python calibrate.py --profile 0.012    # ridge point: distTH fixed at 120 µm, R_ln, ana, B_lmax calibrated
+    python calibrate.py --profile-summary  # collect the ridge points -> calibration/ridge/ridge.{csv,txt,png}
+
+Since 2026-12: four free parameters, one target each (R_ln -> beta, ana and distTH -> alpha, B_lmax -> bas_share_image),
+no priors. ana and distTH are not separable with these data; the ridge of equally good pairs is profiled over
+config.PROFILE_VALUES. Outputs in calibration/ridge/ (the earlier calibration in calibration/ is not touched).
 
 We look for the parameter vector x with F(x) = 0, where
 
@@ -60,8 +66,10 @@ amfd = ev.amfd
 # --------------------------------------------------------------------------
 PARAMS = [p for p in config.PARAMETERS if p.calibrate]
 FIXED_PARAMS = [p for p in config.PARAMETERS if not p.calibrate]
-# Weak prior for parameters without literature: centre = nominal value, σ = WEAK_PRIOR_SIGMA × search range
-# (in log for log parameters). Keeps them at the nominal value as long as the targets do not need them; None = no prior.
+# Priors (since 2026-12 off): with one target per free parameter the targets alone determine them. A prior would decide
+# where on the ana-distTH ridge the solution lies; instead the ridge is profiled (--profile). True: literature priors
+# (Factor.prior, centre = midpoint, σ = range / 4) and weak priors (centre = nominal, σ = WEAK_PRIOR_SIGMA × search range)
+USE_PRIORS = False
 WEAK_PRIOR_SIGMA = 0.5
 
 
@@ -125,8 +133,8 @@ WAVE_OUTPUTS = ev.WAVE_QUANTITIES
 # total_length [cm], active_tips, bas_share, anastomoses (since t*), front_position [mm], spread_r90 [mm],
 # max_tip_density [mm^-2]; at config.IMAGE_HOURS also the image graph quantities (evaluate.IMAGE_QUANTITIES)
 
-# A unique solution needs at least as many targets as parameters (here 18), and every
-# parameter must clearly affect at least one target. Add further measurements as Target(...).
+# A unique solution needs at least as many targets as parameters, and every parameter must clearly affect at least one
+# target: R_ln -> beta, ana and distTH -> alpha (together, see --profile), B_lmax -> bas_share_image.
 TS = math.sqrt(len(config.IMAGE_HOURS))   # widening of the tolerances of the time courses (correlated time points)
 TARGETS = [
     # a(t) and b(t) against t − t_n (Fig. 3b, scaled onto n and ρn): the bands of a are about ±40–50 % per time point,
@@ -141,39 +149,22 @@ TARGETS = [
     # Fig. 2 shows ONE colony; its bands are spatial bootstraps within a ring (10,000 rectangles) or fit intervals, not the
     # spread between plates. replicates=1; between_cv (spread between plates, from the model's seeds at the nominal point,
     # phase0_noise.csv) is set by hand after Phase 0 — until then 0, i.e. these targets are too strict
-    # K1 (≈ 1400 µm mm⁻², Fig. 2c), K2 (0.1–0.2 mm⁻², Fig. 2b) and front_tip_speed (≈ 300 µm/h, Fig. 2d) are NOT targets
-    # (2026-12): in the travelling-wave model of the paper they follow from the rates alpha, beta and v (K1 ≈ beta / alpha);
-    # fitting both would count the same information twice. Validation at the best point (config.VALIDATION_WAVE)
-    Target("front_velocity", 280e-3 * 24, 0.10, replicates=1, between_cv=0.0,
-           source="Fig. 2d inset: wave front r vs. t_n ≈ 280 µm/h = 6.72 mm/d (one fit, one colony); tolerance: assumption"),
-    # Extended Data Fig. 11. Angles: the mean of 881 points is precise, the tolerance covers the unknown way of measuring
-    # (projection, length over which the directions are taken); the priors on theta are weak, so the data count once
-    Target("branch_angle_rh", 73.0, 0.10, source="Ext. Data Fig. 11b: new-born RH branch at 73° from the initial growth direction"),
-    Target("branch_angle_bas", 80.0, 0.10, source="Ext. Data Fig. 11b: new-born BAS at 80° (not significantly different from RH)"),
-    Target("persistence_length", 10.0, 0.5, bound="lower",
-           source="Ext. Data Fig. 11a: median persistence length ≈ 10 cm, a lower bound (decay barely visible up to 1 cm)"),
+    # NOT targets (validation at the best point, config.VALIDATION_WAVE / VALIDATION_OUTPUTS):
+    # - K1 (≈ 1400 µm mm⁻², Fig. 2c), K2 (0.1–0.2 mm⁻², Fig. 2b), front_tip_speed (≈ 300 µm/h, Fig. 2d): in the
+    #   travelling-wave model of the paper they follow from alpha, beta and v (K1 ≈ beta / alpha)
+    # - since the reduction 2026-12 (one target per free parameter): front_velocity (v and v_cv fixed at the measured
+    #   values), branch angles (theta fixed at the measured 73° / 80°), persistence length (R_tropismN fixed),
+    #   L_RH_image and root_efficiency_rel (no free parameter of their own)
     # ---- time courses at 20, 40, 60 h after t* (config.IMAGE_HOURS), mean of 12 replicates, tolerance from the s.d. band ----
     # the time points of one replicate are correlated: each tolerance is widened by √3 (TS), so that the three points of a
     # quantity together weigh about as much as one target
-    # runner length as the image analysis classifies it (BAS criteria of the edges, projected length) [mm], log axis
-    Target("L_RH_image", 280.0, 0.30, hour=20, widen=TS, replicates=12, source="L_RH ≈ 280 mm at 20 h, band ≈ ±30 %"),
-    Target("L_RH_image", 500.0, 0.30, hour=40, widen=TS, replicates=12, source="L_RH ≈ 500 mm at 40 h, band ≈ ±30 %"),
-    Target("L_RH_image", 850.0, 0.40, hour=60, widen=TS, replicates=12, source="L_RH ≈ 850 mm at 60 h, band ≈ ±40 %"),
     # BAS share as classified in the experiment (edge < 400 µm, or < 1000 µm ending in a tip, or width < 7 µm and
     # width × length < 9000 µm²); L_BAS (≈ 100, 230, 370 mm) follows from L_RH and ρ_BAS and is only an output
     Target("bas_share_image", 0.37, 0.14, hour=20, widen=TS, replicates=12, source="ρ_BAS ≈ 0.37 at 20 h, s.d. ≈ 0.05"),
     Target("bas_share_image", 0.385, 0.13, hour=40, widen=TS, replicates=12, source="ρ_BAS ≈ 0.385 at 40 h, s.d. ≈ 0.05"),
     Target("bas_share_image", 0.40, 0.13, hour=60, widen=TS, replicates=12, source="ρ_BAS ≈ 0.40 at 60 h, s.d. ≈ 0.05"),
-    # NOT a target any more (2026-12): the total anastomosis count of the paper (≈ 95, 260, 465 at 20, 40, 60 h, ≈ 21 at t*)
-    # is the number of faces of the planar image graph (Euler, Fig. 4), not the number of fusion events; the model compared
-    # its fusions with it. Now validation only, with the Euler faces of the model (config.VALIDATION_OUTPUTS,
-    # anastomoses_euler); the fusion rate is constrained by alpha (tracked tip annihilations, Fig. 3)
-    # relative root efficiency (can be < 0: linear residual, tol_rel × value = absolute tolerance)
-    Target("root_efficiency_rel", 0.69, 0.15, hour=20, widen=TS, replicates=12, log=False, source="Ê_r ≈ 0.69 at 20 h, s.d. ≈ 0.1"),
-    Target("root_efficiency_rel", 0.665, 0.12, hour=40, widen=TS, replicates=12, log=False, source="Ê_r ≈ 0.665 at 40 h, s.d. ≈ 0.08"),
-    Target("root_efficiency_rel", 0.63, 0.13, hour=60, widen=TS, replicates=12, log=False, source="Ê_r ≈ 0.63 at 60 h, s.d. ≈ 0.08"),
-    # not targets: L_BAS (redundant), anastomosis density ρ_A ≈ 0.53, 0.65, 0.69 (the paper does not define it; besides
-    # redundant with anastomoses and L_RH), global efficiency Ê_g ≈ 0.33, 0.44, 0.53
+    # not targets: the total anastomosis count of the paper (faces of the planar image graph, Euler, not fusion events),
+    # L_BAS (redundant), anastomosis density ρ_A (not defined in the paper)
 ]
 
 # between_cv of the targets from a single colony, written by phase0_gate.py after Phase 0 (robust CV between the seeds of
@@ -209,7 +200,11 @@ NAN_PENALTY = 10.             # F_i for undefined outputs (fit failed), so that 
 # the result does not depend on where the search entered the tolerance region and the ±1σ in report.txt refer to the minimum
 STOP_AT_TOLERANCE = True
 N_BOOT = 200
-CAL_DIR = config.CAL_DIR
+# Outputs of this setup (reduced parameters, 2026-12) in calibration/ridge/, the earlier calibration in calibration/ stays.
+# The runs are shared by all profile points (runs/<key>, key from ALL parameter values written to the XML)
+RIDGE_DIR = config.CAL_DIR / "ridge"
+RUNS_DIR = RIDGE_DIR / "runs"
+CAL_DIR = RIDGE_DIR / "free"      # --profile: RIDGE_DIR / profile_dir(value)
 # Version of the raw data (raw.npz) in the key of the runs: increase when model_hook stores new quantities that the
 # targets need; old runs are then not reused. 2: branch_new_runner, 3: bas_image_share (BAS share of the image graph),
 # 4: t* from the runner length only (as L_RH = 10^2 mm in Oyarte Galvez et al. 2025), 5: image graph at IMAGE_HOURS, tip speeds,
@@ -228,8 +223,32 @@ def spec_nominal(p):
     return factor_nominal(p)
 
 
+def fixed_value(p):
+    """Value of a fixed parameter in the calibration: Factor.cal_value (e.g. a measured angle), else the nominal value."""
+    return float(p.cal_value) if p.cal_value is not None else spec_nominal(p)
+
+
+def profile_dir(value):
+    """Folder of one ridge point: distTH in µm."""
+    return RIDGE_DIR / f"profile_{config.PROFILE_PARAM}_{value * 1e4:g}um"
+
+
+def set_profile(value):
+    """--profile: the profile parameter is fixed at `value`, the others stay free; outputs in profile_dir(value)."""
+    global PARAMS, FIXED_PARAMS, CAL_DIR
+    p = next(f for f in config.PARAMETERS if f.name == config.PROFILE_PARAM)
+    if not p.low <= value <= p.high:
+        raise SystemExit(f"--profile {value}: outside the range of {p.name} [{p.low:g}, {p.high:g}]")
+    p.calibrate, p.cal_value = False, float(value)
+    PARAMS = [f for f in config.PARAMETERS if f.calibrate]
+    FIXED_PARAMS = [f for f in config.PARAMETERS if not f.calibrate]
+    CAL_DIR = profile_dir(value)
+
+
 def prior_spec(p):
     """(centre, σ, kind) on the scale of the parameter (log or linear), or None."""
+    if not USE_PRIORS:
+        return None
     g = np.log if p.log else (lambda v: v)
     if p.prior is not None:
         lo, hi = p.prior
@@ -272,8 +291,9 @@ def to_unit(x):
 
 
 def xml_updates(x):
-    """Physical parameter values -> {parameter name: value} for xml_tools.write_xml (fixed parameters: template value)."""
-    return {p.name: float(xj) for p, xj in zip(PARAMS, x)}
+    """Physical parameter values -> {parameter name: value} for xml_tools.write_xml. The fixed parameters are written too
+    (fixed_value), as in the SA designs: so anaMinDist (ana_L_scale) follows the actual distTH and theta."""
+    return {**{p.name: fixed_value(p) for p in FIXED_PARAMS}, **{p.name: float(xj) for p, xj in zip(PARAMS, x)}}
 
 
 def write_params(x, path):
@@ -367,7 +387,8 @@ class Residual:
         self.n_runs, self.J, self.status, self.t_start = 0, None, "running", time.time()
 
     def key(self, u):
-        return hashlib.md5(json.dumps([round(v, 10) for v in to_phys(u)] + [self.hours, RAW_VERSION]).encode()).hexdigest()[:10]
+        upd = sorted((k, round(v, 10)) for k, v in xml_updates(to_phys(u)).items())
+        return hashlib.md5(json.dumps([upd, self.hours, RAW_VERSION]).encode()).hexdigest()[:10]
 
     def evaluate(self, us, kind):
         """F for several points; already computed ones from the cache."""
@@ -375,7 +396,7 @@ class Residual:
         jobs, owner = [], []
         for i, u in enumerate(todo):
             upd = xml_updates(to_phys(u))
-            pdir = CAL_DIR / "runs" / self.key(u)
+            pdir = RUNS_DIR / self.key(u)
             jobs += [(upd, s, pdir / f"seed_{s}", self.hours) for s in self.seeds]
             owner += [i] * len(self.seeds)
         t0 = time.time()
@@ -475,6 +496,15 @@ HINTS = {
 }
 
 
+def _fixed_text():
+    """Fixed parameters with their values; angles in degrees, cal_value marked with *."""
+    def fmt(p):
+        v = fixed_value(p)
+        s = f"{math.degrees(v):.4g}°" if p.param == "theta" else f"{v:.4g}"
+        return f"{p.name}={s}" + ("*" if p.cal_value is not None else "")
+    return (", ".join(fmt(p) for p in FIXED_PARAMS) or "none") + "  (* = cal_value, not the nominal value)"
+
+
 def write_report(r, status=None):
     """calibration/report.txt: state, best point and error analysis, rewritten after every evaluation."""
     if status:
@@ -495,8 +525,7 @@ def write_report(r, status=None):
     L += [f"{len(PARAMS)} parameters, {len(TARGETS)} targets, {n_prior} priors ({n_lit} literature)"
           f"{' (UNDERDETERMINED)' if len(TARGETS) + n_prior < len(PARAMS) else ''}, {len(r.seeds)} seeds, {r.hours} h after t*",
           f"Evaluations {len(recs)} ({n_pts} iteration points, {len(recs) - n_pts} difference points), runs {r.n_runs}",
-          "Fixed at the nominal value (config.PARAMETERS, calibrate=False): "
-          + (", ".join(f"{p.name}={spec_nominal(p):.4g}" for p in FIXED_PARAMS) or "none"), ""]
+          "Fixed (cal_value, else nominal): " + _fixed_text(), ""]
 
     if r.best is not None:
         _, u, F = r.best
@@ -639,10 +668,89 @@ def calibrate(residual):
     return x
 
 
+def profile_summary():
+    """Ridge of ana and distTH: the best point (minimum cost) of every profile folder, with targets and validation.
+    The data determine only the combination: the ridge is the result, not a single (ana, distTH) pair. Writes
+    RIDGE_DIR/ridge.csv, ridge.txt and ridge.png."""
+    rows = []
+    for d in sorted(RIDGE_DIR.glob(f"profile_{config.PROFILE_PARAM}_*")):
+        meta, ev_path = d / "profile.json", d / "evals.csv"
+        if not (meta.exists() and ev_path.exists()):
+            continue
+        recs = pd.read_csv(ev_path)
+        fcols = [c for c in recs.columns if c.startswith("F_")]
+        pts = recs[(recs["kind"] == "point") & recs[fcols].notna().all(axis=1)]
+        if not len(pts):
+            continue
+        b = pts.loc[pts["cost"].idxmin()]
+        rep = d / "report.txt"
+        status = next((l[8:] for l in rep.read_text(encoding="utf-8").splitlines() if l.startswith("Status: ")), "?") \
+            if rep.exists() else "?"
+        free = [p for p in config.PARAMETERS if p.calibrate and p.name != config.PROFILE_PARAM]
+        rows.append({config.PROFILE_PARAM: json.loads(meta.read_text())["value"], "eval": int(b["eval"]),
+                     "n_evals": len(recs), "cost": b["cost"],
+                     "at_bound": ",".join(p.name for p in free if f"u_{p.name}" in b and not 1e-6 < b[f"u_{p.name}"] < 1 - 1e-6),
+                     "finished": not status.startswith(("running", "ABORTED")),
+                     **{p.name: b[p.name] for p in free if p.name in b},
+                     **{c: b[c] for c in recs.columns if c.startswith(("F_", "val_")) or c in {t.label for t in TARGETS}}})
+    if not rows:
+        raise SystemExit(f"No finished profile points in {RIDGE_DIR} (profile_*/profile.json and evals.csv).")
+    df = pd.DataFrame(rows).sort_values(config.PROFILE_PARAM)
+    df.to_csv(RIDGE_DIR / "ridge.csv", index=False)
+
+    pn = config.PROFILE_PARAM
+    free = [p.name for p in config.PARAMETERS if p.calibrate and p.name != pn and p.name in df]
+    val = [c for c in df.columns if c.startswith("val_")]
+    L = [f"Ridge of ana and {pn} (calibrate.py --profile), {time.strftime('%Y-%m-%d %H:%M')}",
+         f"{pn} fixed per point, {', '.join(free)} calibrated to the minimum of |F|². The targets determine only the",
+         "combination of ana and distTH: compare cost and validation along the ridge, not one point.", "",
+         f"{pn + ' [µm]':>12} " + " ".join(f"{n:>9}" for n in free) + f" {'cost':>7}  at bound   status"]
+    for _, r in df.iterrows():
+        L.append(f"{r[pn] * 1e4:12.0f} " + " ".join(f"{r[n]:9.4g}" for n in free)
+                 + f" {r['cost']:7.2f}  {r['at_bound'] or '-':<9}  {'finished' if r['finished'] else 'NOT finished'}")
+    L += ["", "Targets (F) along the ridge:"]
+    for c in [c for c in df.columns if c.startswith("F_")]:
+        L.append(f"  {c[2:]:>22}: " + "  ".join(f"{v:+6.2f}" for v in df[c]))
+    L += ["", "Validation (model / paper) along the ridge:"]
+    refs = {**config.VALIDATION_WAVE,
+            **{f"{o}@{h:g}h": ref for o, hv in config.VALIDATION_OUTPUTS.items() for h, ref in hv.items()}}
+    for c in val:
+        ref = refs.get(c[4:], np.nan)
+        L.append(f"  {c[4:]:>28} (paper {ref:g}): " + "  ".join(f"{v / ref:6.2f}" for v in df[c]))
+    (RIDGE_DIR / "ridge.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    x = df[pn].to_numpy() * 1e4
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
+    for n in free:
+        ax[0].plot(x, df[n] / df[n].iloc[0], marker="o", label=f"{n} / {n} at {x[0]:g} µm")
+    ax[0].set(xscale="log", yscale="log", xlabel=f"{pn} (µm)", ylabel="relative to the first point",
+              title="a) calibrated parameters along the ridge")
+    ax[1].plot(x, df["cost"], color="k", marker="o", lw=2, label="cost |F|²")
+    for c in [c for c in df.columns if c.startswith("F_")]:
+        ax[1].plot(x, df[c] ** 2, marker=".", lw=1, label=f"F² {c[2:]}")
+    ax[1].axhline(1, color="0.6", ls=":", lw=1)
+    ax[1].set(xscale="log", xlabel=f"{pn} (µm)", ylabel="F²", title="b) fit along the ridge")
+    for c in val:
+        ref = refs.get(c[4:], np.nan)
+        ax[2].plot(x, df[c] / ref, marker="o", lw=1, label=c[4:])
+    ax[2].axhline(1, color="0.6", ls=":", lw=1)
+    ax[2].set(xscale="log", xlabel=f"{pn} (µm)", ylabel="model / paper", title="c) validation along the ridge (not fitted)")
+    for a_ in ax:
+        a_.legend(fontsize=6.5)
+        a_.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(RIDGE_DIR / "ridge.png", dpi=200)
+    print(f"-> {RIDGE_DIR / 'ridge.csv'}, ridge.txt, ridge.png")
+
+
 def check(procs):
     print(f"{len(PARAMS)} parameters, {len(TARGETS)} targets, {N_SEEDS} seeds, {HOURS} h after t*, template {config.TEMPLATE_XML.name}")
-    print("Fixed at the nominal value (config.PARAMETERS, calibrate=False): "
-          + (", ".join(f"{p.name} = {spec_nominal(p):.4g}" for p in FIXED_PARAMS) or "none"))
+    print("Fixed (cal_value, else nominal): " + _fixed_text())
+    print(f"Priors: {'on' if USE_PRIORS else 'off (USE_PRIORS = False)'}; outputs in {CAL_DIR}, runs in {RUNS_DIR}")
     for p in PARAMS:
         nom = spec_nominal(p)
         u0 = to_unit([spec_nominal(q) for q in PARAMS])[PARAMS.index(p)]
@@ -680,14 +788,26 @@ if __name__ == "__main__":
     ap.add_argument("--max-nfev", type=int, default=MAX_NFEV)
     ap.add_argument("--procs", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count())))
     ap.add_argument("--full", action="store_true", help="do not stop at the first point within tolerance, go on to the minimum")
+    ap.add_argument("--profile", type=float, metavar="VALUE",
+                    help=f"ridge point: fix {config.PROFILE_PARAM} at VALUE [cm] and calibrate the others to their minimum "
+                         f"(implies --full); grid: config.PROFILE_VALUES")
+    ap.add_argument("--profile-summary", action="store_true",
+                    help="collect the ridge points (calibration/ridge/profile_*): ridge.csv, ridge.png, ridge.txt")
     a = ap.parse_args()
+    if a.profile_summary:
+        profile_summary()
+        raise SystemExit(0)
     N_SEEDS, HOURS, MAX_NFEV = a.seeds, int(a.hours), a.max_nfev
-    STOP_AT_TOLERANCE = not a.full
+    STOP_AT_TOLERANCE = not (a.full or a.profile is not None)
+    if a.profile is not None:
+        set_profile(a.profile)
     determined = check(a.procs)
     if not a.check:
         if not determined and not a.allow_underdetermined:
             raise SystemExit(1)
         CAL_DIR.mkdir(parents=True, exist_ok=True)
+        if a.profile is not None:
+            (CAL_DIR / "profile.json").write_text(json.dumps({"param": config.PROFILE_PARAM, "value": a.profile}))
         with Pool(a.procs) as pool:
             r = Residual(pool, N_SEEDS, HOURS)
             def on_term(*_):   # SLURM sends SIGTERM at the time limit
