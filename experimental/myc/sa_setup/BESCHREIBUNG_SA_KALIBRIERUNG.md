@@ -382,7 +382,10 @@ pro Ziel im Feld `source`.
   L_RH_image, root_efficiency_rel (siehe C20). Ziele sind nur noch alpha, beta und bas_share_image.
 
 ### C20 Reduzierte Kalibrierung und Kamm ana–distTH (2026-12)
-- **Frei, je ein Ziel:** R_ln → beta, B_lmax → bas_share_image, ana und distTH → alpha. Keine Priors (`USE_PRIORS = False`).
+- **Frei, je ein Ziel:** R_ln → beta, B_lmax → bas_share_image@60h, ana und distTH → alpha. Keine Priors (`USE_PRIORS = False`).
+- **Nur 60 h nach t\*** (nur Kalibrierung, Morris bleibt bei 120 h und 20/40/60 h): simuliert wird bis 60 h, alpha und beta
+  über 0–60 h, Bildgraph nur bei 60 h; Ziele und Validierung nur dort. Laufzeit etwa ein Viertel. Die Wellenfits (K1, K2,
+  front_velocity) können bei 60 h öfter fehlen; sie sind nur Validierung.
 - **Fest aus Daten/Literatur:** R_v = B_v = 240 µm/h (gemessen), R_theta 73°, B_theta 80° (gemessen, `cal_value`; die
   Kalibrierung mit 11 Parametern landete bei 74.6° / 80.3°), R_succ_BAS 0.75 (Schätzung der Autoren), R_hlt 8 d
   (Literaturspanne), R_tropismN 4 (Persistenzlänge kein Ziel mehr), B_b 0.96 /d (b·lmax/v ≈ 0.05 Teilungen pro BAS).

@@ -155,14 +155,11 @@ TARGETS = [
     # - since the reduction 2026-12 (one target per free parameter): front_velocity (v and v_cv fixed at the measured
     #   values), branch angles (theta fixed at the measured 73° / 80°), persistence length (R_tropismN fixed),
     #   L_RH_image and root_efficiency_rel (no free parameter of their own)
-    # ---- time courses at 20, 40, 60 h after t* (config.IMAGE_HOURS), mean of 12 replicates, tolerance from the s.d. band ----
-    # the time points of one replicate are correlated: each tolerance is widened by √3 (TS), so that the three points of a
-    # quantity together weigh about as much as one target
+    # ---- image graph at 60 h after t* only (CAL_IMAGE_HOURS; until 2026-12 the time courses at 20, 40, 60 h, each widened
+    # by √3), mean of 12 replicates, tolerance from the s.d. band ----
     # BAS share as classified in the experiment (edge < 400 µm, or < 1000 µm ending in a tip, or width < 7 µm and
-    # width × length < 9000 µm²); L_BAS (≈ 100, 230, 370 mm) follows from L_RH and ρ_BAS and is only an output
-    Target("bas_share_image", 0.37, 0.14, hour=20, widen=TS, replicates=12, source="ρ_BAS ≈ 0.37 at 20 h, s.d. ≈ 0.05"),
-    Target("bas_share_image", 0.385, 0.13, hour=40, widen=TS, replicates=12, source="ρ_BAS ≈ 0.385 at 40 h, s.d. ≈ 0.05"),
-    Target("bas_share_image", 0.40, 0.13, hour=60, widen=TS, replicates=12, source="ρ_BAS ≈ 0.40 at 60 h, s.d. ≈ 0.05"),
+    # width × length < 9000 µm²); L_BAS (≈ 370 mm at 60 h) follows from L_RH and ρ_BAS and is only an output
+    Target("bas_share_image", 0.40, 0.13, hour=60, replicates=12, source="ρ_BAS ≈ 0.40 at 60 h, s.d. ≈ 0.05"),
     # not targets: the total anastomosis count of the paper (faces of the planar image graph, Euler, not fusion events),
     # L_BAS (redundant), anastomosis density ρ_A (not defined in the paper)
 ]
@@ -189,7 +186,12 @@ def apply_between_cv(path=None):
 
 BETWEEN_CV_USED = apply_between_cv()
 
-HOURS = config.HOURS_HYPHAE   # simulation time after t* [h], window of the wave quantities
+# Simulation time after t* [h] = window of the wave quantities (alpha, beta, validation K1, K2, ...) and the ONLY time of the
+# image graph (targets and validation at 60 h, the last time point of the paper's time courses). Since 2026-12 60 h instead of
+# config.HOURS_HYPHAE = 120 h (the SA keeps 120 h): runtime ~1/4 (it grows about with the square of the time). The image graph
+# is computed only at CAL_IMAGE_HOURS (set in __main__, config.IMAGE_HOURS of the SA stays [20, 40, 60])
+HOURS = 60
+CAL_IMAGE_HOURS = [60]
 N_SEEDS = 16                  # seeds per parameter point
 SEED0 = config.BASE_SEED + 300_000
 DIFF_STEP = 0.15              # difference step in the normalised space
@@ -337,7 +339,7 @@ def prepare(sim):
     return dict(ev.prepare(sim, HOURS), snap={h: ev.snapshot_outputs(sim, h) for h in hours})
 
 
-VALIDATION_HOURS = sorted({h for v in config.VALIDATION_OUTPUTS.values() for h in v})
+VALIDATION_HOURS = sorted({h for v in config.VALIDATION_OUTPUTS.values() for h in v if h in CAL_IMAGE_HOURS})
 
 
 def validation_outputs(preps):
@@ -345,11 +347,11 @@ def validation_outputs(preps):
     at each hour): {"<output>" or "<output>@<h>h": value}."""
     if not preps:
         return {**dict.fromkeys(config.VALIDATION_WAVE, np.nan),
-                **{f"{o}@{h:g}h": np.nan for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}}
+                **{f"{o}@{h:g}h": np.nan for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv if h in VALIDATION_HOURS}}
     wave = ev.wave_quantities(preps)
     return {**{o: float(wave.get(o, np.nan)) for o in config.VALIDATION_WAVE},
             **{f"{o}@{h:g}h": float(np.nanmean([p["snap"][h].get(o, np.nan) for p in preps]))
-               for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv}}
+               for o, hv in config.VALIDATION_OUTPUTS.items() for h in hv if h in VALIDATION_HOURS}}
 
 
 def pooled_outputs(preps):
@@ -388,7 +390,7 @@ class Residual:
 
     def key(self, u):
         upd = sorted((k, round(v, 10)) for k, v in xml_updates(to_phys(u)).items())
-        return hashlib.md5(json.dumps([upd, self.hours, RAW_VERSION]).encode()).hexdigest()[:10]
+        return hashlib.md5(json.dumps([upd, self.hours, list(config.IMAGE_HOURS), RAW_VERSION]).encode()).hexdigest()[:10]
 
     def evaluate(self, us, kind):
         """F for several points; already computed ones from the cache."""
@@ -547,7 +549,8 @@ def write_report(r, status=None):
             y = b.get(f"val_{o}", np.nan)
             L.append(f"  {o:>24}: {y:.4g} (paper {ref:g}, ratio {y / ref:.2f})")
         for o, hv in config.VALIDATION_OUTPUTS.items():
-            vals = [f"{h:g} h: {b.get(f'val_{o}@{h:g}h', np.nan):.3g} ({ref:g})" for h, ref in hv.items()]
+            vals = [f"{h:g} h: {b.get(f'val_{o}@{h:g}h', np.nan):.3g} ({ref:g})" for h, ref in hv.items()
+                    if h in VALIDATION_HOURS]
             L.append(f"  {o:>24}: " + ", ".join(vals))
         L.append("History of iteration points (cost |F|² + |z|²): " + ", ".join(f"{v:.1f}" for v in recs.loc[recs.kind == "point", "cost"]))
         L.append(f"-> best_params.xml" if (CAL_DIR / "best_params.xml").exists() else "")
@@ -798,6 +801,10 @@ if __name__ == "__main__":
         profile_summary()
         raise SystemExit(0)
     N_SEEDS, HOURS, MAX_NFEV = a.seeds, int(a.hours), a.max_nfev
+    if HOURS < max(CAL_IMAGE_HOURS):
+        raise SystemExit(f"--hours {HOURS}: the targets need the image graph at {max(CAL_IMAGE_HOURS)} h")
+    config.IMAGE_HOURS = list(CAL_IMAGE_HOURS)   # image graph only there (model_hook in the forked workers)
+    config.EXTRA_HOURS = []
     STOP_AT_TOLERANCE = not (a.full or a.profile is not None)
     if a.profile is not None:
         set_profile(a.profile)

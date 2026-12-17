@@ -295,7 +295,11 @@ They only show the format, their content means nothing.
 ## Calibration (`calibrate.py`)
 
 **Current setup (2026-12, reduced): four free parameters, one target each, no priors** (`USE_PRIORS = False`):
-R_ln -> `beta`, B_lmax -> `bas_share_image` (20/40/60 h), ana and distTH -> `alpha`. Fixed: R_v = B_v = 0.576 cm/d
+R_ln -> `beta`, B_lmax -> `bas_share_image` at 60 h, ana and distTH -> `alpha`. **Only 60 h after t\*** (`calibrate.HOURS`,
+`CAL_IMAGE_HOURS`): simulation, window of the wave quantities and image graph (targets and validation at 60 h only),
+~1/4 of the runtime of 120 h. The SA (Morris) keeps `config.HOURS_HYPHAE` = 120 h and `IMAGE_HOURS` = 20/40/60 h; the
+calibration sets them only when it runs itself. Without distTH fixed (no `--profile`) 3 targets meet 4 parameters: the
+check stops as underdetermined, which is the ridge. Fixed: R_v = B_v = 0.576 cm/d
 (measured 240 µm/h), R_theta 73° and B_theta 80° (measured, `Factor.cal_value`; the SA keeps the nominal 60°),
 R_succ_BAS 0.75, R_hlt 8 d, R_tropismN 4, B_b 0.96 /d and the other fixed ones at their nominal values. All fixed values are
 written into the XML (as in the SA designs), so anaMinDist (`ana_L_scale` × derived) follows the actual distTH and theta.
