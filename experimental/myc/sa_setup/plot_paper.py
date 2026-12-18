@@ -15,6 +15,10 @@ Runners only (needs evaluate_runner.py, as fig_ana_theory):
   fig_time_runner        as fig_time, quantities of the runners
   fig_ana_theory_runner  as fig_ana_theory, alpha of the runner tips per runner length; the estimate contains rho_all / rho_RH,
                          because a runner tip can fuse with any hypha
+  fig_rates_threshold    ranking for alpha and beta with the threshold of ENCOUNTER_MIN_TIPS growing runner tips per ring and
+                         without it (more design points defined)
+plots/paper_all_rings/   fig_matrix, fig_ranking, fig_musigma, fig_response with alpha and beta WITHOUT the threshold; the other
+                         outputs are unchanged
 
 mu*_rel is relative to the largest mu* above the noise of the output. n: number of elementary effects behind an index (column
 labels of fig_matrix, in brackets in fig_ranking); alpha and beta rest on few, because failed steps drop out.
@@ -187,6 +191,18 @@ def fig_matrix(ind):
     save(fig, "fig_matrix")
 
 
+def rank_panel(ax, d, o):
+    y = np.arange(len(d))
+    ax.barh(y, d.mu_star, height=0.62, color=[matplotlib.colors.to_rgba(am.COLORS[group(n)], 0.3 if d.in_noise[n] else 1)
+                                               for n in d.index])
+    ax.errorbar(d.mu_star, y, xerr=[d.mu_star - d.mu_star_lo, d.mu_star_hi - d.mu_star], fmt="none", ecolor=INK,
+                elinewidth=0.7, capsize=1.5)
+    ax.scatter(d.noise_threshold, y, marker="|", s=55, color=INK, lw=1.4, zorder=4)
+    ax.set_yticks(y, [name(n).replace(" $p_{ana}$", "").replace(" $dist_{TH}$", "") + f" ({d.n_ee[n]:.0f})" for n in d.index], fontsize=6.5)
+    ax.set_xlim(left=0)
+    ax.set_xlabel(f"μ* ({MAIN[o][1]})" if MAIN[o][1] != "–" else "μ*", fontsize=7)
+
+
 def fig_ranking(ind, n_top=8):
     outs = [o for o in RANKING if len(at(ind, o))]
     nr = int(np.ceil(len(outs) / 3))
@@ -198,15 +214,7 @@ def fig_ranking(ind, n_top=8):
         o = outs[i]
         d = at(ind, o)
         d = d[d.role != "control"].nlargest(n_top, "mu_star").iloc[::-1]
-        y = np.arange(len(d))
-        ax.barh(y, d.mu_star, height=0.62, color=[matplotlib.colors.to_rgba(am.COLORS[group(n)], 0.3 if d.in_noise[n] else 1)
-                                                   for n in d.index])
-        ax.errorbar(d.mu_star, y, xerr=[d.mu_star - d.mu_star_lo, d.mu_star_hi - d.mu_star], fmt="none", ecolor=INK,
-                    elinewidth=0.7, capsize=1.5)
-        ax.scatter(d.noise_threshold, y, marker="|", s=55, color=INK, lw=1.4, zorder=4)
-        ax.set_yticks(y, [name(n).replace(" $p_{ana}$", "").replace(" $dist_{TH}$", "") + f" ({d.n_ee[n]:.0f})" for n in d.index], fontsize=6.5)
-        ax.set_xlim(left=0)
-        ax.set_xlabel(f"μ* ({MAIN[o][1]})" if MAIN[o][1] != "–" else "μ*", fontsize=7)
+        rank_panel(ax, d, o)
         letter(ax, i, MAIN[o][0])
         clean(ax, "x")
     fig.tight_layout(rect=(0, 0.05, 1, 1), w_pad=0.8)
@@ -300,6 +308,49 @@ def runner_indices(design):
     ind["in_noise"] = ~(ind.mu_star > ind.noise_threshold)
     ind.to_csv(config.RESULTS_DIR / "runner_morris_indices.csv", index=False)
     return normalise(ind)
+
+
+def rate_indices(design, min_tips):
+    """Indices of alpha and beta from runner_rates_morris.csv (evaluate_runner.py), as the pooled outputs in analyze_morris_steps."""
+    k = len(am.NAMES)
+    X = np.load(config.RESULTS_DIR / "morris_X.npy").reshape(-1, k + 1, k)
+    fi, dx = ams._step_order(X)
+    rt = pd.read_csv(config.RESULTS_DIR / "runner_rates_morris.csv")
+    rows = []
+    for o, s in rt[rt.min_tips == min_tips].groupby("output"):
+        Y, SE = np.full(X.shape[:2], np.nan), np.full(X.shape[:2], np.nan)
+        Y[s.traj.values, s.step.values] = s.value.values
+        SE[s.traj.values, s.step.values] = s.se.values
+        se = ams._to_factor_order(np.sqrt(SE[:, 1:] ** 2 + SE[:, :-1] ** 2) / dx, fi)
+        res = ams.indices(am._elementary_effects(X, Y), se, config.BASE_SEED)
+        rows.append(pd.DataFrame({"time": T_END, "region": "all", "output": o, "factor": am.NAMES,
+                                  "role": [am.ROLE[n] for n in am.NAMES], "kind": "pooled", **res}))
+    ind = pd.concat(rows, ignore_index=True)
+    ind["in_noise"] = ~(ind.mu_star > ind.noise_threshold)
+    return normalise(ind)
+
+
+def fig_rates_threshold(with_thr, without, n_top=8):
+    fig, axes = plt.subplots(2, 2, figsize=(WIDTH * 0.85, 4.9), squeeze=False)
+    print(f"\nalpha and beta with / without the threshold of {config.ENCOUNTER_MIN_TIPS} growing runner tips per ring and hour:")
+    for i, o in enumerate(("alpha", "beta")):
+        ds = [at(x, o) for x in (with_thr, without)]
+        ds = [d[d.role != "control"] for d in ds]
+        for j, d in enumerate(ds):
+            rank_panel(axes[i, j], d.nlargest(n_top, "mu_star").iloc[::-1], o)
+            letter(axes[i, j], 2 * i + j, MAIN[o][0] + (", all rings" if j else f", ≥ {config.ENCOUNTER_MIN_TIPS} tips per ring"))
+            clean(axes[i, j], "x")
+        both = pd.DataFrame({"a": ds[0].mu_star, "b": ds[1].mu_star}).dropna()
+        print(f"  {o}: EEs per factor (median) {ds[0].n_ee.median():.0f} / {ds[1].n_ee.median():.0f}, "
+              f"Spearman of mu* {both.a.rank().corr(both.b.rank()):.2f} over {len(both)} factors")
+        for lab, d in zip(("with", "without"), ds):
+            t = d[~d.in_noise.astype(bool)].nlargest(6, "mu_star")
+            print(f"    above noise, {lab:>7}: " + (", ".join(f"{n} {r.mu_star_rel:.2f} (n={r.n_ee:.0f})" for n, r in t.iterrows()) or "none"))
+    fig.tight_layout(rect=(0, 0.06, 1, 1), w_pad=0.8)
+    fig.legend(handles=group_handles("bar") + [Line2D([], [], ls="", marker="|", ms=8, mew=1.4, color=INK, label="noise threshold (95 %)"),
+                                               Patch(color=INK2, alpha=0.3, label="faint: within noise")],
+               loc="lower center", ncol=3, frameon=False, fontsize=7.5)
+    save(fig, "fig_rates_threshold")
 
 
 def fig_time(ind, labels=TIME, fname="fig_time"):
@@ -428,6 +479,7 @@ def fig_ana_theory(pts, runner=False):
 
 
 def main():
+    global OUT
     R = config.RESULTS_DIR
     idx, pool = R / "morris_steps_indices.csv", R / "pooled_morris.csv"
     for p in (idx, pool, R / "design_morris.csv", R / "outputs_morris.csv"):
@@ -475,6 +527,18 @@ def main():
         print(f"\nWARNING: alpha in {pool.name} differs from the runner alpha (median {dev:.0%}): the file is from before the change to "
               "the runner length density.\nalpha, K1 and front velocity in fig_matrix, fig_ranking, fig_musigma and fig_response are "
               "outdated: run evaluate_pooled.py, analyze_morris_steps.py and plot_paper.py again.")
+    if not (R / "runner_rates_morris.csv").exists():
+        print("runner_rates_morris.csv missing (evaluate_runner.py): comparison of alpha and beta without threshold skipped")
+        return
+    free = rate_indices(design, 0)
+    fig_rates_threshold(rate_indices(design, config.ENCOUNTER_MIN_TIPS), free)
+    OUT = R / "plots" / "paper_all_rings"
+    OUT.mkdir(parents=True, exist_ok=True)
+    rt = pd.read_csv(R / "runner_rates_morris.csv")
+    rt = rt[rt.min_tips == 0].pivot(index=["traj", "step"], columns="output", values="value")
+    ind0 = pd.concat([ind[~ind.output.isin(rt.columns)], free], ignore_index=True)
+    pts0 = pts.drop(columns=[c for c in rt.columns if c in pts]).join(rt)
+    fig_matrix(ind0); fig_ranking(ind0); fig_musigma(ind0); fig_response(ind0, pts0)
 
 
 if __name__ == "__main__":
