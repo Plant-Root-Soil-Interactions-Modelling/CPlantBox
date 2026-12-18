@@ -120,8 +120,10 @@ factor space where the model gives a result.
 **Figures for the paper:** `sbatch sa_run.sbatch plot_paper.py` (after `analyze_morris_steps.py`, only reads finished results)
 writes `results/plots/paper/fig_*.pdf` and `.png` (300 dpi): `fig_matrix` (signed μ* of every parameter for ten outputs; `·` within
 noise, `±` the direction changes over the factor space, `n/a` fewer than 3 EEs), `fig_ranking`, `fig_musigma`, `fig_time`
-(relative μ* over the time after t*), `fig_response` (mean output per level with the value of the paper) and `fig_ana_theory`
-(simulated alpha against the mean-field estimate 2 distTH ana / Δt). The printout lists the number of EEs per output and the
+(relative μ* over the time after t*, all hyphae) and `fig_response` (mean output per level). After `sbatch sa_run.sbatch
+evaluate_runner.py` (runner quantities from raw.npz, no simulation) also `fig_time_runner` (runners only), `fig_ana_theory`
+(simulated alpha against the mean-field estimate 2 distTH ana / Δt, all hyphae) and `fig_ana_theory_runner` (runner tips per runner
+length; the estimate times ρ_all/ρ_RH, because runner tips can fuse with any hypha). The printout lists the number of EEs per output and the
 parameter ranges of the design that was run (they can differ from `config.py`).
 
 If CPlantBox lives elsewhere, set `SA_DIR=/path/to/sa_setup` before `sbatch` or `bash submit_sa.sh`.

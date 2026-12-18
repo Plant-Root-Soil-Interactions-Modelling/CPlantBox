@@ -8,9 +8,13 @@ first, and again after evaluate_pooled.py). Figures:
   fig_matrix     which parameter moves which output, and in which direction
   fig_ranking    mu* with 95 % CI and noise threshold for the main outputs
   fig_musigma    mu* against sigma: nonlinear effects / interactions
-  fig_time       relative mu* against the time after t*
-  fig_response   mean output per level of the most important parameters, with the value of the paper
-  fig_ana_theory alpha of all design points against the mean-field estimate 2 distTH ana / dt
+  fig_time       relative mu* against the time after t*, all hyphae
+  fig_response   mean output per level of the most important parameters
+  fig_ana_theory alpha of all design points against the mean-field estimate 2 distTH ana / dt, all hyphae
+Runners only (needs evaluate_runner.py, as fig_ana_theory):
+  fig_time_runner        as fig_time, quantities of the runners
+  fig_ana_theory_runner  as fig_ana_theory, alpha of the runner tips per runner length; the estimate contains rho_all / rho_RH,
+                         because a runner tip can fuse with any hypha
 
 mu*_rel is relative to the largest mu* above the noise of the output. n: number of elementary effects behind an index (column
 labels of fig_matrix, in brackets in fig_ranking); alpha and beta rest on few, because failed steps drop out.
@@ -25,6 +29,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 import analyze_morris as am
+import analyze_morris_steps as ams
 import config
 
 OUT = config.RESULTS_DIR / "plots" / "paper"
@@ -46,23 +51,25 @@ UNIT = {"distTH": " (µm)", "a": " (µm)", "v": " (cm d$^{-1}$)", "theta": " (°
 GROUPS = ["runner", "bas", "shared"]
 SHORT = {"runner": "R: ", "bas": "B: ", "shared": ""}
 
-# output: (label, unit, time [h], value of Oyarte Galvez et al. 2025 or None)
+# output: (label, unit, time [h])
 MAIN = {
-    "alpha": ("anastomosis rate α", "µm h$^{-1}$", T_END, 23.0),
-    "beta": ("branching rate β", "h$^{-1}$", T_END, 0.04),
-    "bas_share_image": ("BAS share", "–", 60.0, 0.40),
-    "K1": ("saturation density $K_1$", "µm mm$^{-2}$", T_END, 1400.0),
-    "K2": ("tip density peak $K_2$", "mm$^{-2}$", T_END, 0.15),
-    "front_velocity": ("front velocity", "mm d$^{-1}$", T_END, 6.72),
-    "L_RH_image": ("runner length $L_{RH}$", "mm", 60.0, 850.0),
-    "root_efficiency_rel": ("root efficiency", "–", 60.0, 0.63),
-    "global_efficiency_rel": ("global efficiency", "–", 60.0, 0.53),
-    "cost_rel": ("cost", "–", 60.0, 0.10),
+    "alpha": ("anastomosis rate α", "µm h$^{-1}$", T_END),
+    "beta": ("branching rate β", "h$^{-1}$", T_END),
+    "bas_share_image": ("BAS share", "–", 60.0),
+    "K1": ("saturation density $K_1$", "µm mm$^{-2}$", T_END),
+    "K2": ("tip density peak $K_2$", "mm$^{-2}$", T_END),
+    "front_velocity": ("front velocity", "mm d$^{-1}$", T_END),
+    "L_RH_image": ("runner length $L_{RH}$", "mm", 60.0),
+    "root_efficiency_rel": ("root efficiency", "–", 60.0),
+    "global_efficiency_rel": ("global efficiency", "–", 60.0),
+    "cost_rel": ("cost", "–", 60.0),
 }
 RANKING = ["alpha", "beta", "bas_share_image", "K1", "front_velocity", "L_RH_image"]
 RESPONSE = ["alpha", "beta", "bas_share_image", "L_RH_image"]
 TIME = {"total_length": "total length", "active_tips": "growing tips", "anastomoses": "anastomoses",
         "spread_r90": "colony radius $r_{90}$"}
+TIME_RUNNER = {"runner_length": "runner length", "runner_tips": "runner tips", "runner_anastomoses": "runner fusions",
+               "runner_r90": "runner radius $r_{90}$"}
 
 
 def group(n):
@@ -278,8 +285,25 @@ def fig_musigma(ind, n_label=4):
     save(fig, "fig_musigma")
 
 
-def fig_time(ind):
-    outs = [o for o in TIME if (ind.output == o).any()]
+def runner_indices(design):
+    """Morris indices of runner_morris.csv, elementary effects per step as analyze_morris_steps.compute."""
+    k = len(am.NAMES)
+    X = np.load(config.RESULTS_DIR / "morris_X.npy").reshape(-1, k + 1, k)
+    out = pd.read_csv(config.RESULTS_DIR / "runner_morris.csv").merge(design[["run_id", "traj", "step", "rep"]], on="run_id")
+    rows = []
+    for key, s in out.groupby(am.KEY):
+        Y = np.full((int(design.rep.max()) + 1, X.shape[0], k + 1), np.nan)
+        Y[s.rep.values, s.traj.values, s.step.values] = s.value.values
+        res = ams.indices(*ams.per_run_ee(X, Y), config.BASE_SEED)
+        rows.append(pd.DataFrame({**dict(zip(am.KEY, key)), "factor": am.NAMES, "role": [am.ROLE[n] for n in am.NAMES], **res}))
+    ind = pd.concat(rows, ignore_index=True)
+    ind["in_noise"] = ~(ind.mu_star > ind.noise_threshold)
+    ind.to_csv(config.RESULTS_DIR / "runner_morris_indices.csv", index=False)
+    return normalise(ind)
+
+
+def fig_time(ind, labels=TIME, fname="fig_time"):
+    outs = [o for o in labels if (ind.output == o).any()]
     d = ind[ind.output.isin(outs) & (ind.role != "control")]
     order = factors(d)
     order = [n for n in order if (d[(d.factor == n) & ~d.in_noise].mu_star_rel >= 0.1).any()]   # visible somewhere
@@ -296,17 +320,17 @@ def fig_time(ind):
         ax.set_xlabel("time after $t^*$ (h)", fontsize=7)
         ax.set_yticks(range(len(order)), [name(n) for n in order], fontsize=7)
         group_lines(ax, order)
-        letter(ax, i, TIME[o])
+        letter(ax, i, labels[o])
     cb = fig.colorbar(im, ax=list(axes[0]), fraction=0.02, pad=0.015)
     cb.set_label("μ* / max μ*", fontsize=7)
     cb.outline.set_visible(False)
-    save(fig, "fig_time")
+    save(fig, fname)
 
 
 def design_values(design, out, pooled):
     """One value per design point (traj, step) and main output: pooled, else the mean over the replicates."""
     cols = {}
-    for o, (_, _, t, _) in MAIN.items():
+    for o, (_, _, t) in MAIN.items():
         if o in config.POOLED_OUTPUTS:
             s = pooled[(pooled.output == o) & (pooled.time == t)].set_index(["traj", "step"]).value
         else:
@@ -336,8 +360,6 @@ def fig_response(ind, pts, n_fac=4):
             x = np.degrees(g.x) if n.endswith("theta") else (g.x * 1e4 if n in UM else g.x)
             ax.errorbar(x, g.y, yerr=g.sd / np.sqrt(g.c), color=am.COLORS[group(n)], marker=am.MARKERS[group(n)], ms=4, lw=1.5,
                         elinewidth=0.9)
-            if MAIN[o][3] is not None:
-                ax.axhline(MAIN[o][3], color=INK2, lw=0.8, ls="--")
             if logf[n]:
                 ax.set_xscale("log")
                 ax.set_xticks(x, [f"{v:.3g}" if v < 100 else f"{v:.0f}" for v in x])
@@ -350,25 +372,27 @@ def fig_response(ind, pts, n_fac=4):
         lo, hi = axes[i, 0].get_ylim()
         axes[i, 0].set_ylim(min(lo, 0), hi)
     fig.tight_layout(rect=(0, 0.035, 1, 1), h_pad=0.6)
-    fig.legend(handles=group_handles("pt") + [Line2D([], [], color=INK2, ls="--", lw=0.8, label="Oyarte Galvez et al. (2025)")],
-               loc="lower center", ncol=4, frameon=False, fontsize=7.5)
+    fig.legend(handles=group_handles("pt"), loc="lower center", ncol=3, frameon=False, fontsize=7.5)
     save(fig, "fig_response")
 
 
-def fig_ana_theory(pts):
-    """Mean-field estimate: a tip fuses per step with ana (1 - exp(-2 distTH rho)) ≈ 2 ana distTH rho, so alpha ≈ 2 ana distTH / dt."""
-    d = pts[["ana", "distTH", "alpha"]].dropna()
+def fig_ana_theory(pts, runner=False):
+    """Mean-field estimate: a tip fuses per step with ana (1 - exp(-2 distTH rho)) ≈ 2 ana distTH rho, so alpha ≈ 2 ana distTH / dt.
+    runner: alpha = fusions of runner tips per RUNNER length density, but they meet all hyphae: estimate * rho_all / rho_RH."""
+    fname = "fig_ana_theory" + ("_runner" if runner else "")
+    d = pts.assign(alpha=pts.alpha_runner if runner else pts.alpha_total, f=pts.rho_ratio if runner else 1.)
+    d = d[["ana", "distTH", "alpha", "f"]].dropna()
     d = d[d.alpha > 0]
     if len(d) < 10:
-        print("fig_ana_theory: too few design points with alpha, skipped")
+        print(f"{fname}: too few design points with alpha, skipped")
         return
     dt = 24 / config.STEPS_PER_DAY
-    d["theory"] = 2 * d.ana * d.distTH * 1e4 / dt      # [µm/h]
+    d["theory"] = 2 * d.ana * d.distTH * 1e4 / dt * d.f      # [µm/h]
     d["um"] = (d.distTH * 1e4).round(1)
     levels = sorted(d.um.unique())
     cols = ["#9ec5f4", "#3987e5", "#184f95", "#0b2545"]
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 3.0))
-    lo, hi = min(d.theory.min(), d.alpha.min(), 23) * 0.7, max(d.theory.max(), d.alpha.max()) * 1.4
+    lo, hi = min(d.theory.min(), d.alpha.min()) * 0.7, max(d.theory.max(), d.alpha.max()) * 1.4
     for k, u in enumerate(levels):
         s = d[d.um == u]
         c = cols[min(k, len(cols) - 1)]
@@ -377,11 +401,10 @@ def fig_ana_theory(pts):
         axes[1].errorbar(g.index, g.iloc[:, 0], yerr=[g.iloc[:, 0] - g.iloc[:, 1], g.iloc[:, 2] - g.iloc[:, 0]], color=c,
                          marker="osD^"[k % 4], ms=4, lw=1.5, elinewidth=0.8)
     axes[0].plot([lo, hi], [lo, hi], color=INK2, lw=0.9)
-    axes[0].axhline(23, color=INK2, lw=0.8, ls="--")
-    axes[0].text(hi, 23, "measured, 23 µm h$^{-1}$ ", ha="right", va="bottom", fontsize=6.5, color=INK2)
     axes[0].set(xscale="log", yscale="log", xlim=(lo, hi), ylim=(lo, hi))
-    axes[0].set_xlabel("2 $dist_{TH}$ $p_{ana}$ / Δt  (µm h$^{-1}$)", fontsize=7.5)
-    axes[0].set_ylabel("simulated α (µm h$^{-1}$)", fontsize=7.5)
+    axes[0].set_xlabel("2 $dist_{TH}$ $p_{ana}$ / Δt" + (" · $ρ_{all}$ / $ρ_{RH}$" if runner else "") + "  (µm h$^{-1}$)", fontsize=7.5)
+    sym = "$α_{RH}$" if runner else "$α_{all}$"
+    axes[0].set_ylabel(f"simulated {sym} (µm h$^{{-1}}$)", fontsize=7.5)
     axes[0].legend(title="$dist_{TH}$", title_fontsize=7, fontsize=7, frameon=False, loc="upper left")
     letter(axes[0], 0, "all design points (line: 1:1)")
     axes[1].axhline(1, color=INK2, lw=0.9)
@@ -391,13 +414,15 @@ def fig_ana_theory(pts):
     axes[1].set_yticks(ticks, [f"{v:g}" for v in ticks])
     axes[1].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     axes[1].set_xlabel("fusion probability $p_{ana}$", fontsize=7.5)
-    axes[1].set_ylabel("simulated α / estimate", fontsize=7.5)
+    axes[1].set_ylabel(f"simulated {sym} / estimate", fontsize=7.5)
     letter(axes[1], 1, "ratio to the estimate (median, quartiles)")
     for ax in axes:
         clean(ax)
     fig.tight_layout()
-    save(fig, "fig_ana_theory")
+    save(fig, fname)
     ratio = d.alpha / d.theory
+    if runner:
+        print(f"  rho_all / rho_RH: median {d.f.median():.2f} (quartiles {d.f.quantile(0.25):.2f}-{d.f.quantile(0.75):.2f})")
     print("  simulated alpha / estimate, median per distTH: "
           + ", ".join(f"{u:.0f} µm {ratio[d.um == u].median():.2f} (n={int((d.um == u).sum())})" for u in levels))
 
@@ -435,8 +460,21 @@ def main():
     fig_musigma(ind)
     fig_time(ind)
     fig_response(ind, pts)
-    if "alpha" in pts:
-        fig_ana_theory(pts)
+    if not (R / "runner_morris.csv").exists() or not (R / "runner_alpha_morris.csv").exists():
+        print("runner_morris.csv or runner_alpha_morris.csv missing (evaluate_runner.py): fig_time_runner, fig_ana_theory and "
+              "fig_ana_theory_runner skipped")
+        return
+    fig_time(runner_indices(design), TIME_RUNNER, "fig_time_runner")
+    ra = pd.read_csv(R / "runner_alpha_morris.csv").set_index(["traj", "step"])[["alpha_total", "alpha_runner", "rho_ratio"]]
+    pts = pts.join(ra)
+    fig_ana_theory(pts)
+    fig_ana_theory(pts, runner=True)
+    # alpha in pooled_morris.csv must be the runner alpha; before 2026-12-09 it used the length density of all hyphae
+    dev = (pts.alpha / pts.alpha_runner - 1).abs().median() if "alpha" in pts else 0
+    if dev > 0.01:
+        print(f"\nWARNING: alpha in {pool.name} differs from the runner alpha (median {dev:.0%}): the file is from before the change to "
+              "the runner length density.\nalpha, K1 and front velocity in fig_matrix, fig_ranking, fig_musigma and fig_response are "
+              "outdated: run evaluate_pooled.py, analyze_morris_steps.py and plot_paper.py again.")
 
 
 if __name__ == "__main__":
