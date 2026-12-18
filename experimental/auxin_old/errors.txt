@@ -1,0 +1,3 @@
+
+C_fluxes 21.5833 917 0 0.25 0 qdot: -1e+10, Fu: 0 rm:0 maxrm: 8.18811e-05 gr:0 grmax: 0 exud:0 js:294.291 ja:0 vol_ST:1.07391e-05
+JW_ST 13539.1 r_ST 26.4596 ide 917 ids 749 917 cst: 0.575125 0 pst: 13539.1 0 vol: 0.000452389 1.07391e-05

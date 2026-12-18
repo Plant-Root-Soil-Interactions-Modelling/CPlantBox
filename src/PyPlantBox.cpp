@@ -1186,6 +1186,7 @@ PYBIND11_MODULE(plantbox, m) {
             
             .def("initialize", &PhloemFlux::initialize)
             .def("startPM", &PhloemFlux::startPM)
+            .def("updateAuxin", &PhloemFlux::updateAuxin)
             .def_readwrite("CSTthreshold", &PhloemFlux::CSTthreshold)
             //.def_readwrite("canStartActivating", &PhloemFlux::canStartActivating)
 			
@@ -1209,6 +1210,7 @@ PYBIND11_MODULE(plantbox, m) {
             .def_readwrite("C_AuxinOut",&PhloemFlux::C_AuxinOutv)
             .def_readwrite("Delta_JA_ST",&PhloemFlux::Delta_JA_STv)
             .def_readwrite("JAuxin_ST2",&PhloemFlux::JAuxin_ST2v)
+            .def_readwrite("JAuxin_ST1",&PhloemFlux::JAuxin_ST1v)
             .def_readwrite("deleteAtRootTip",&PhloemFlux::deleteAtRootTip)
             .def_readwrite("isRootTip",&PhloemFlux::isRootTip)
             .def_readwrite("burnInTime",&PhloemFlux::burnInTime)
@@ -1272,7 +1274,9 @@ PYBIND11_MODULE(plantbox, m) {
 			.def_readwrite("k_S_ST",&PhloemFlux::k_S_ST)
 			.def_readwrite("C_targ",&PhloemFlux::C_targ)
 			//.def_readwrite("k_S_meso",&PhloemFlux::k_S_meso)
-			.def_readwrite("C_targMeso",&PhloemFlux::C_targMeso);
+			.def_readwrite("C_targMeso",&PhloemFlux::C_targMeso)
+			.def_readwrite("I_Downflow",&PhloemFlux::I_Downflow)
+			.def_readwrite("I_Upflow",&PhloemFlux::I_Upflow);
 
 #endif
     py::class_<PlantVisualiser, std::shared_ptr<PlantVisualiser>>(m, "PlantVisualiser")

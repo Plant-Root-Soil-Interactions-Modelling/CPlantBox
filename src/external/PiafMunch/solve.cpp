@@ -289,7 +289,7 @@ void PhloemFlux::f(double t, double *y, double *y_dot) { // the function to be p
 			i_amont_auxin[j] = I_Downflow[j] ; 
 		}
 		C_amont[j] = C_ST[i_amont[j]] ; 
-		A_amont[j] = C_Auxin[i_amont_auxin[j]] ; 
+		A_amont[j] = C_Auxin[i_amont_auxin[j]] ;
 		if((errorID == I_Upflow[j])||(errorID == I_Downflow[j]))//found an error in last run of C_fluxes function
 		{
 			std::ofstream outfile;

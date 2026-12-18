@@ -396,7 +396,28 @@ void PhloemFlux::initialize_hydric() {
     P_Sympl.set(0.) ; // += Psi_Sympl ; // (eq. 12)  --   'P_Sympl' valait provisoirement  (RT * M_Sympl)
 	JW_Sympl.set(0.) ; //.set_sub(JW_ParMb, dummy) ; // (eq. 8) dummy vaut encore  (volSymplDot - NZSP).
 	
+	
 }
+
+// void PhloemFlux::initialize_auxin() {
+	// // initial value for the auxin
+	// Alpha_st.set(auxin_alpha);
+    // JAuxin_ST1.set_matmult(Deltaupdown, Alpha_st) ; 
+	// for(int j = 1 ; j <= Nc ; j ++) {
+		// if(JAuxin_ST1[j] > 0)
+		// {  
+			// i_amont_auxin[j] = I_Upflow[j] ; 
+			// i_aval_auxin[j] = I_Downflow[j] ;
+		// }else{  
+			// i_amont_auxin[j] = I_Downflow[j] ; 
+			// i_aval_auxin[j] = I_Upflow[j] ;
+		// }
+		// identity->set_(j, j, 1.) ; 
+		// H_analytic->set_(i_aval_auxin[j], i_amont_auxin[j], 1);
+		// b[j] = cpb_2_pm->AuxinSource.at(j-1) * auxin_P / auxin_alpha;
+	// }
+	// Auxin_init.set_matmult(identity - H_analytic, b)
+// }
 
 void UpdateResistances(double t) { // called if (resistance_changed)
 	//eventually fill it to represent changes of resistances when adding compartment

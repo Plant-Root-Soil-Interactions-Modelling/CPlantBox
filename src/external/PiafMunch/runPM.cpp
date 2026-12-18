@@ -25,7 +25,7 @@
 
 #include <PiafMunch/runPM.h>
 
-vector<int> I_Upflow, I_Downflow ; //  I_Upflow(resp.I_Downflow)[jf=1..Nc] = id# of conv. upflow (resp. conv. downflow) node of internode flux #jf
+// vector<int> I_Upflow, I_Downflow ; //  I_Upflow(resp.I_Downflow)[jf=1..Nc] = id# of conv. upflow (resp. conv. downflow) node of internode flux #jf
 int i,j;
 float rs = 1.1f ; // (if relevant) rate of geometric increment of output step -- to be adjusted to yield 100 steps between t0 and tf
 extern bool Adv_BioPhysics ; 
@@ -82,7 +82,7 @@ extern Fortran_vector TracerQ_RespMaintSyn, TracerInput, TracerRespMaint, Tracer
 extern Fortran_vector TracerRatioSympl, TracerRatioQ_RespMaint ;
 
 
-extern Fortran_vector A_amont, C_Auxin,JAuxin_ST1,JAuxin_ST2;
+extern Fortran_vector A_amont, C_Auxin,JAuxin_ST1,JAuxin_ST2;//
 extern Fortran_vector i_amont_auxin;
 extern SpUnit_matrix Delta2updown;
 extern SpUnit_matrix Deltaupdown;
@@ -321,6 +321,7 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
 	this->C_AuxinOutv = C_AuxinOut.toCppVector();
     
     this->JAuxin_ST2v = JAuxin_ST2.toCppVector();
+    this->JAuxin_ST1v = JAuxin_ST1.toCppVector();
     
 	this->vol_STv = vol_ST.toCppVector();
 	this->Q_Grmaxv = Q_Grmax.toCppVector();
@@ -345,7 +346,12 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
     
 	if(doTroubleshooting&&(!verbose)){std::cout.rdbuf(coutbuf);} //reset to standard output again
 	return(1) ;
-	
+}
+
+void PhloemFlux::updateAuxin(std::vector<double> auxNeu){
+	for(int z = 0; z < Nt;z++){
+		this->Q_initOutv[z + Nt * 9] = auxNeu[z] * vol_ST[z + 1]; //conz to content
+	}
 }
 
 void OutputSettings(bool doTroubleshooting_)  {
@@ -592,7 +598,6 @@ void PhloemFlux::initializePM_(double dt, double TairK){
 	this->vol_STv = vol_ST.toCppVector();
 	this->vol_Mesov = vol_ParApo.toCppVector();
 }
-
 
 
 void rootfind(double t, double* y, double* g) {return ; } // required but not used by cvode_xxxxx()

@@ -150,7 +150,7 @@ extern Fortran_vector r_Xyl, r_Trsv, r_ST, r_ST_ref, r_Sympl, r_Apo, r_PhlMb, r_
 extern int resistance_changed ;
 Fortran_vector  radius_ST ; // vol_Sympl is considered a variable, driven by its variation rate -- see function  Smooth_Parameter_&_BoundaryConditions_Changes()  below
 
-extern Fortran_vector A_amont, C_Auxin,JAuxin_ST1,JAuxin_ST2;
+extern Fortran_vector A_amont, C_Auxin,JAuxin_ST1,JAuxin_ST2;//
 extern Fortran_vector i_amont_auxin;
 extern SpUnit_matrix Delta2updown;
 extern SpUnit_matrix Deltaupdown;

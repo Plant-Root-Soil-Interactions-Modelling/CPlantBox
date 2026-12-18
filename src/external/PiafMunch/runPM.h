@@ -195,13 +195,14 @@ class PhloemFlux: public CPlantBox::Photosynthesis, public std::enable_shared_fr
 	double auxin_P = 0.3;//production rate
 	double auxin_D = 0.3;//decay
 	double auxin_alpha = 0.3;//there is only one way down so we should be fine
-	//Fortran_vector JAuxin_ST1;
+	std::vector<int> I_Upflow, I_Downflow ;
     //Fortran_vector JAuxin_ST2;
 	double initValAuxin = 0.9;//initial concentration in active tip
     std::vector<double> C_Auxinv;//Suc_ST for python byding
     std::vector<double> Delta_JA_STv;
     std::vector<double> C_AuxinOutv;
     std::vector<double> JAuxin_ST2v;
+    std::vector<double> JAuxin_ST1v;
     bool deleteAtRootTip = false;
     std::vector<bool> isRootTip;
     bool burnInTime = false;
@@ -225,6 +226,7 @@ class PhloemFlux: public CPlantBox::Photosynthesis, public std::enable_shared_fr
 	void aux(double t, double * y);
 	void update_viscosity() ;
 	void C_fluxes(double t, int Nt) ; // in  PiafMunch2.cpp
+	void updateAuxin(std::vector<double> auxNeu);
 	
 	protected:
 	//internal parameters

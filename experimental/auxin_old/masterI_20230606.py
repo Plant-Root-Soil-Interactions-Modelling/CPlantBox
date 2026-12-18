@@ -20,6 +20,7 @@ Q:
 - the computation is slow again. but is it my computer or is it the setup?
 - currently testing 6 days vs 20
 -to check node activation try?? 21d (21d 5h?)
+- redo different budlengths
 """
 import types
 import importlib
@@ -222,7 +223,6 @@ def setKrKx_phloem(r): #inC
     kz_r3  = VascBundle_root * rad_s_r3  * np.pi /8 * beta
     
     #print([[kz_r0,kz_r12,kz_r12,kz_r3],[kz_s,kz_s ],[kz_l]])
-    #raise Exception
     #radial conductivity [1/day],
     kr_l  = 0.#3.83e-4 * hPa2cm# init: 3.83e-4 cm/d/hPa
     kr_s  = 0.#1.e-20  * hPa2cm # set to almost 0
@@ -258,6 +258,8 @@ def setKrKx_phloem(r): #inC
     #r.setPerimeter_st([[0,Perimeter_s_r0,Perimeter_s_r12,Perimeter_s_r12,Perimeter_s_r0],[0,Perimeter_s_s,Perimeter_s_s],[0,Perimeter_s_l]])
 
 def doConditionDefault(rinput, timeSinceDecap_,i, simtime, memoryCondition, nodeD, inputdata):
+    if timeSinceDecap_ > 1.:
+        raise Exception
     return False
 def successPointsDefault(rinput, timeSinceDecap_,i, simtime, memoryCondition, nodeD, inputdata):
     return memoryCondition
@@ -406,7 +408,6 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
     pl.readParameters("./modelparameter/UQ_1LeafRS.xml") #path + name + ".xml")
 
 
-    #raise Exception
     sdf = pb.SDF_PlantBox(np.inf, np.inf, depth )
 
     pl.setGeometry(sdf) # creates soil space to stop roots from growing out of the soil
@@ -593,7 +594,6 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
     lenOrgi_th = 0.
     Orgidsbu = np.array([org.getId() for org in orgs_all])
     Orgids = np.array([org.getId() for org in orgs_all]) #true:realized
-    #raise Exception
     ö=0
 
                                  
@@ -646,7 +646,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
     r.auxin_threshold = thresholdAux
     r.auxin_D = auxin_D #e-6#muM /d  #e-6#3e-7
     r.auxin_P = PRate_ #muM /d  #*1e-6# 6e-7
-    r.auxin_alpha =0.00239336#0.00270427# 0.002727303 #0.002704272#0.00245669#0.02 #5#e-6# 2.4e-3
+    r.auxin_alpha = 0.00239336#0.00270427# 0.002727303 #0.002704272#0.00245669#0.02 #5#e-6# 2.4e-3
     r.initValAuxin = 0 #0.2
     r.deleteAtRootTip = True
     r.plant.useCWGr = useCWGr 
@@ -812,7 +812,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         # print(Q_GrmaxBis)
         # print(dt)
         # print(np.array(Q_Grmax) - np.array(Q_GrmaxBis)*dt)
-        #raise Exception
+        
         Q_Exudmax     = Q_Exud.copy()
         
         Q_ST_i        = Q_ST      - Q_STbu
@@ -850,8 +850,8 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         AuxinDecap   = np.array(r.AuxinLost)
         manualAddAux =  np.array(r.manualAddAux)
         errorAuxin   = sum(Q_Auxin_stem) + sum(Q_Auxin_other) - sum(Q_AuxinInit)- InAuxin +sum(OutAuxin) + sum(AuxinDecap) - sum(manualAddAux)
-        #print('Q_Auxin_stem',Q_Auxin_stem, 'Q_Auxin_other', Q_Auxin_other, 'Q_AuxinInit', Q_AuxinInit, 
-        #        'InAuxin', InAuxin, 'OutAuxin', OutAuxin, 'AuxinDecap', AuxinDecap, 'manualAddAux', manualAddAux)
+        print('Q_Auxin_stem',sum(Q_Auxin_stem), 'Q_Auxin_other', sum(Q_Auxin_other), 'Q_AuxinInit', sum(Q_AuxinInit), 
+                'InAuxin', InAuxin, 'OutAuxin', sum(OutAuxin), 'AuxinDecap', sum(AuxinDecap), 'manualAddAux',sum( manualAddAux))
         
         C_Auxin      = np.array(r.C_Auxin)
         AuxinSource  = np.array(r.cpb_2_pm.AuxinSource)
@@ -867,8 +867,12 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         mainStemAux =  np.array(C_Auxin[maintstemNodesId])
         mainStemAux_mean = np.mean(mainStemAux[1:])
         if(ö == 0):
+            mainStemCBU = np.array(C_Auxin[maintstemNodesId][1:])
+            mainStemCBU[:] = -1
             mainStemAuxBU = np.array(C_Auxin[maintstemNodesId][1:])
             mainStemAuxBU[:] = -1
+            mainStemAuxBU_ = np.array(C_Auxin[maintstemNodesId][1:])
+            mainStemAuxBU_[:] = -1
             
             
             
@@ -906,7 +910,10 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
                      sum(Q_S_ST)/sum(Q_labile)*100,sum(Q_meso)/sum(Q_labile)*100))
             print("Error in Aux_balance:\n\tabs (mmol) {:5.2e}\trel (-) {:5.2e}".format(
                     errorAuxin, div0f(errorAuxin,sum(Q_Auxin_stem), 1.)))
-        
+            print(' div0f(errorAuxin,sum(Q_Auxin_stem), 1.)', div0f(errorAuxin,sum(Q_Auxin_stem), 1.),
+                div0f(errorAuxin,sum(Q_Auxin_stem), 1.) > 1.e-5)
+            if abs(div0f(errorAuxin,sum(Q_Auxin_stem), 1.)) > 1.e-5:
+                raise Exception
         if (max(C_ST) > 3):
             stringError = "ERROR max(C_ST) > 3 for thread "+ str(thread)
             print(stringError)
@@ -1101,6 +1108,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             r.plant.node_Decapitate = toKil[1:]
             doDecapitation = False
             didDecapitation = True
+            
             if __name__ == '__main__':
                 print("toKil end",toKil)
             if not changedSimMax:
@@ -1255,7 +1263,6 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
                                     filename = "results"+ directoryN +"plotplant_suc_"+dir4allResults+"_"+ str(ö),
                                     range_ = [0,3])   
  
-        ö +=1
         
         
         if not r.burnInTime:
@@ -1278,17 +1285,86 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         Q_STbu       =   np.concatenate((Q_ST, np.full(Nt - Ntbu, 0.)))
         Q_mesobu     =   np.concatenate((Q_meso, np.full(Nt - Ntbu, 0.)))
         
-        
+        # import numpy as np
+        from scipy.sparse import lil_matrix, identity as sp_identity
+        from scipy.sparse.linalg import spsolve
+
+        def compute_auxin_steady_state(I_Upflow, I_Downflow, JAuxin_ST1,
+                                        AuxinSource, auxin_P, auxin_alpha):
+            """
+            I_Upflow, I_Downflow : arrays of length Nc (1-indexed node ids per connection)
+            JAuxin_ST1           : array of length Nc, sign tells flow direction (Deltaupdown @ alpha)
+            AuxinSource           : array of length Nc (or n_nodes), source term per connection/node
+            auxin_P, auxin_alpha  : scalars
+            n_nodes               : total number of nodes (segments + 1)
+
+            Returns: a_ss (steady-state [auxin] per node)
+            """
+            Nc = len(I_Upflow) 
+            n_nodes = Nc + 1
+
+            H = lil_matrix((n_nodes, n_nodes))
+            b = np.zeros(n_nodes)
+            
+            print('compute_auxin_steady_state, segment data', Nc, len(JAuxin_ST1),len(I_Upflow),len(I_Downflow))
+            print('compute_auxin_steady_state, node data', Nc, n_nodes,  len(AuxinSource))
+
+            for j in range(Nc):
+                if JAuxin_ST1[j] > 0:
+                    amont = I_Upflow[j] - 1    # source (daughter)
+                    aval  = I_Downflow[j] - 1  # target (mother)
+                else:
+                    amont = I_Downflow[j] - 1 # -1 because piafmunch uses the fortran indexing from 1 onwards
+                    aval  = I_Upflow[j] -1 
+
+                H[aval, amont] = 1.0
+
+                
+                b[amont] += AuxinSource[I_Downflow[j] - 1] * auxin_P / auxin_alpha
+
+            H = H.tocsr()
+            I = sp_identity(n_nodes , format='csr')
+
+            # Solve (I - H) a = b   -->   a = (I - H)^{-1} b
+            IminusH = (I - H).tocsc()
+            a_ss = spsolve(IminusH, b)
+
+            return a_ss  # a_ss[i] gives steady-state auxin at node i
+            
         if r.burnInTime :
             burninDuration += dt
             org_ = r.plant.getOrgans(3, False)[0]
+            
+            
             maintstemNodesId = np.array([org_.getNodeIds()])
+            mainStemC =  np.array(C_ST[maintstemNodesId])[0]
+            mainStemC_std = np.max(np.abs((mainStemC[1:]-mainStemCBU)))
+            mainStemCBU = mainStemC[1:]
+            mainStemC_mean = np.mean(mainStemC[1:])
+            
+            
             mainStemAux =  np.array(C_Auxin[maintstemNodesId])[0]
             mainStemAux_std = np.max(np.abs((mainStemAux[1:]-mainStemAuxBU)))
             mainStemAuxBU = mainStemAux[1:]
             mainStemAux_mean = np.mean(mainStemAux[1:])
             if __name__ == '__main__':
+                print("mainStemC_std",mainStemC_std, mainStemC_mean, mainStemC)
                 print("mainStemAux_std",mainStemAux_std, mainStemAux_mean, mainStemAux)
+                
+            finalAnalytic = compute_auxin_steady_state( np.array(r.I_Upflow)[1:],  np.array(r.I_Downflow)[1:],  np.array(r.JAuxin_ST1),
+                                        np.array(r.cpb_2_pm.AuxinSource), r.auxin_P, 
+                                        r.auxin_alpha)    
+            
+            mainStemAux_ =  np.array(finalAnalytic[maintstemNodesId])[0]
+            mainStemAux_std_ = np.max(np.abs((mainStemAux_[1:]-mainStemAuxBU_)))
+            mainStemAuxBU_ = mainStemAux_[1:]
+            mainStemAux_mean_ = np.mean(mainStemAux_[1:])
+            if ö == 0:
+                r.updateAuxin(finalAnalytic)
+                Q_AuxinInit = np.array(r.Q_out[(Nt*9):(Nt*10)])
+            if __name__ == '__main__':
+                print("mainStemAux_mean_, analytical",mainStemAux_std_, mainStemAux_mean_, mainStemAux_)
+            # raise Exception
         else :
             simDuration += dt
             
@@ -1296,8 +1372,10 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         #  ((activeAtThreshold_suc and (min(C_ST)>0.)) or \
         #  (activeAtThreshold_auxin and (mainStemAux_std < 0.01) and (mainStemAux_mean > 1) )):
 
-        if r.burnInTime and (mainStemAux_std < 0.01) and (mainStemAux_mean > 1) : 
+        if r.burnInTime and (mainStemC_std < 0.01): # and (mainStemAux_mean > 1) 
             r.burnInTime = False
+            
+            
             r.auxin_init_mean = mainStemAux_mean
             
             with open('results'+ directoryN+"input"+dir4allResults+ '.csv', 'r+') as f:
@@ -1313,6 +1391,9 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             Q_outTemp = np.full(len(r.Q_out),0.)
             Q_outTemp[(Ntbu*9):(Ntbu*10)] = Q_Auxin
             Q_outTemp[0:Ntbu] = Q_ST   
+            Q_ST_init = Q_ST
+            Q_AuxinInit = Q_Auxin
+            Q_meso_init = Q_meso
             Q_outTemp[Ntbu:(Ntbu*2)] = Q_meso 
             r.Q_out = Q_outTemp
             InAuxin =0
@@ -1341,6 +1422,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
                 print("abs(errorBU) < abs(error)", errorBU , error)
                 print(len(r.Q_init), sum(Q_ST), sum(Q_meso), sum(Q_out), sum(Q_STLost), sum(Q_MesoLost), Q_in , sum(Q_ST_init)  , sum(Q_meso_init))
                 raise Exception
+            print("abs(errorBU), abs(error)", errorBU , error)
             errorAuxinBU = errorAuxin 
             OutAuxin = np.array(r.Q_out[(Ntbu*8):(Ntbu*9)])
             Q_Auxin  = np.array(r.Q_out[(Ntbu*9):(Ntbu*10)])
@@ -1351,7 +1433,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             if abs(errorAuxinBU) < abs(errorAuxin):
                 print("errorAuxinBU < errorAuxin", errorAuxinBU , errorAuxin)
                 print(sum(Q_Auxin) , sum(Q_AuxinInit), InAuxin ,sum(OutAuxin) , sum(AuxinDecap))
-            
+            print("errorAuxinBU, errorAuxin", errorAuxinBU , errorAuxin)
             orgs = r.plant.getOrgans(3, True)
             toKeep = np.array([org.getParameter("subType") <= 2 for org in orgs])
             orgs = np.array(orgs)[toKeep]
@@ -1380,6 +1462,8 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             dt_lastWrote = time.time()
             dtSIM_lastWrote = simDuration - dt
         
+        
+        ö +=1
         
     if doDict:        
         for keykey in outputsDict_array.keys():
@@ -1435,6 +1519,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
 
 
 if __name__ == '__main__':
+    # python3 masterI_20230606.py 21
     startDate = float(sys.argv[1])
     
     start_time_ = time.time()
