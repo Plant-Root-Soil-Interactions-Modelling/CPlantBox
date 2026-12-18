@@ -5,6 +5,7 @@ Calibration of the hyphal parameters to target values as a root-finding problem,
     python calibrate.py                    # calibration (under SLURM: sbatch calibrate.sbatch)
     python calibrate.py --seeds 8 --max-nfev 10
     python calibrate.py --profile 0.012    # ridge point: distTH fixed at 120 µm, R_ln, ana, B_lmax calibrated
+    python calibrate.py --profile 0.012 --validate 120   # forward runs over 120 h at the best point of that profile
     python calibrate.py --profile-summary  # collect the ridge points -> calibration/ridge/ridge.{csv,txt,png}
 
 Since 2026-12: four free parameters, one target each (R_ln -> beta, ana and distTH -> alpha, B_lmax -> bas_share_image),
@@ -768,6 +769,79 @@ def profile_summary():
     print(f"-> {RIDGE_DIR / 'ridge.csv'}, ridge.txt, ridge.png")
 
 
+def validate(pool, hours):
+    """--profile VALUE --validate HOURS: forward runs at the best point of the profile folder (same choice as
+    profile_summary: iteration point with the lowest cost), no fitting. Every run is evaluated over the windows 0..60 h and
+    0..HOURS, so the same simulations show whether K1, K2 and the front velocity only suffer from the short window.
+    Writes validate_<HOURS>h.{txt,csv} in the profile folder, evals.csv and report.txt stay as they are."""
+    recs = pd.read_csv(CAL_DIR / "evals.csv")
+    fcols = [c for c in recs.columns if c.startswith("F_")]
+    pts = recs[(recs["kind"] == "point") & recs[fcols].notna().all(axis=1)]
+    if not len(pts):
+        raise SystemExit(f"No evaluated point in {CAL_DIR / 'evals.csv'}")
+    b = pts.loc[pts["cost"].idxmin()]
+    upd = xml_updates([b[p.name] for p in PARAMS])
+    key = hashlib.md5(json.dumps([sorted((k, round(v, 10)) for k, v in upd.items()), hours, list(config.IMAGE_HOURS),
+                                  RAW_VERSION]).encode()).hexdigest()[:10]
+    print(f"Validation of evaluation {int(b['eval'])} (cost {b['cost']:.2f}), {N_SEEDS} seeds, {hours} h after t*, runs in {RUNS_DIR / key}: "
+          + ", ".join(f"{p.name}={b[p.name]:.4g}" for p in PARAMS), flush=True)
+    results = pool.map(run_seed, [(upd, SEED0 + i, RUNS_DIR / key / f"seed_{SEED0 + i}", hours) for i in range(N_SEEDS)],
+                       chunksize=1)
+    raws = [model_hook.load_raw(Path(p)) for p, _ in results if p]
+    errors = Counter(e for _, e in results if e)
+    if len(raws) < MIN_OK * N_SEEDS:
+        raise SystemExit(f"Only {len(raws)} of {N_SEEDS} runs ok: {errors.most_common(3)}")
+
+    refs = {**{t.output: t.value for t in TARGETS if t.hour is None}, **config.VALIDATION_WAVE}
+    n_rings = ["n_wave_rings", "n_K1_rings", "n_tip_rings"]
+    windows = sorted({CAL_IMAGE_HOURS[-1], hours})
+    rng = np.random.default_rng(0)
+    draws = [rng.integers(0, len(raws), len(raws)) for _ in range(N_BOOT)]
+    rows = []
+    for w in windows:
+        preps = [ev.prepare(ev.truncate(raw, w), w) for raw in raws]
+        y = ev.wave_quantities(preps)
+        boot = [ev.wave_quantities([preps[i] for i in d]) for d in draws]
+        for o in list(refs) + n_rings:
+            v = np.array([q[o] for q in boot], dtype=float)
+            # share of bootstrap samples in which the quantity is defined: low = the fit hangs on few rings
+            rows.append({"window_h": w, "output": o, "value": float(y[o]), "paper": refs.get(o, np.nan),
+                         "se": float(np.nanstd(v)) if np.isfinite(v).any() else np.nan, "defined": float(np.isfinite(v).mean())})
+    image = {**{o: dict(hv) for o, hv in config.VALIDATION_OUTPUTS.items()}}
+    for t in TARGETS:
+        if t.hour is not None:
+            image.setdefault(t.output, {})[t.hour] = t.value
+    for o, hv in image.items():
+        for h, ref in sorted(hv.items()):
+            v = np.array([ev.snapshot_outputs(raw, h).get(o, np.nan) for raw in raws], dtype=float)
+            n = int(np.isfinite(v).sum())
+            rows.append({"window_h": h, "output": f"{o}@{h:g}h", "value": float(np.nanmean(v)) if n else np.nan, "paper": ref,
+                         "se": float(np.nanstd(v, ddof=1) / math.sqrt(n)) if n > 1 else np.nan, "defined": n / len(raws)})
+    df = pd.DataFrame(rows)
+    df.to_csv(CAL_DIR / f"validate_{hours}h.csv", index=False)
+
+    cell = lambda o, w: df[(df.output == o) & (df.window_h == w)].iloc[0]
+    L = [f"Validation at {', '.join(f'{p.name}={b[p.name]:.4g}' for p in PARAMS)} (evaluation {int(b['eval'])}), "
+         f"{len(raws)} of {N_SEEDS} runs ok, {hours} h after t*, {time.strftime('%Y-%m-%d %H:%M')}",
+         "Fixed (cal_value, else nominal): " + _fixed_text(), "",
+         "Same runs, evaluated over two windows: value ± SE (ratio to the paper)",
+         f"{'':>20} {'paper':>8} " + " ".join(f"{f'0-{w} h':>28}" for w in windows)]
+    for o, ref in refs.items():
+        cs = [cell(o, w) for w in windows]
+        L.append(f"{o:>20} {ref:8.4g} " + " ".join(f"{f'{c.value:.4g} ± {c.se:.2g} ({c.value / ref:.2f})':>28}" for c in cs))
+    for o in n_rings:
+        L.append(f"{o:>20} {'':>8} " + " ".join(f"{cell(o, w).value:28.0f}" for w in windows))
+    L += ["(alpha, beta: targets of the calibration, fitted over 0-60 h. Angles and persistence length come from the end of the",
+          " run and are the same in both columns. n_*: rings behind front_velocity, K1 and K2, all runs together)", "",
+          "Image graph (mean over the runs ± SE):"]
+    for _, c in df[df.output.str.contains("@")].iterrows():
+        L.append(f"  {c.output:>26}: {c.value:.4g} ± {c.se:.2g}  (paper {c.paper:g}, ratio {c.value / c.paper:.2f})")
+    if errors:
+        L += ["", "Failed runs:"] + [f"  {n} x {e}" for e, n in errors.most_common(5)]
+    (CAL_DIR / f"validate_{hours}h.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L) + f"\n-> {CAL_DIR / f'validate_{hours}h.txt'}")
+
+
 def check(procs):
     print(f"{len(PARAMS)} parameters, {len(TARGETS)} targets, {N_SEEDS} seeds, {HOURS} h after t*, template {config.TEMPLATE_XML.name}")
     print("Fixed (cal_value, else nominal): " + _fixed_text())
@@ -818,7 +892,21 @@ if __name__ == "__main__":
                     help="start point of free parameters (physical values), e.g. --start ana=0.15 R_ln=0.14")
     ap.add_argument("--profile-summary", action="store_true",
                     help="collect the ridge points (calibration/ridge/profile_*): ridge.csv, ridge.png, ridge.txt")
+    ap.add_argument("--validate", type=int, metavar="HOURS",
+                    help="with --profile: no fitting, forward runs over HOURS at the best point of that profile folder")
     a = ap.parse_args()
+    if a.validate is not None:
+        if a.profile is None or a.validate < max(CAL_IMAGE_HOURS):
+            raise SystemExit(f"--validate HOURS needs --profile VALUE and HOURS >= {max(CAL_IMAGE_HOURS)}")
+        set_profile(a.profile)
+        if not (CAL_DIR / "evals.csv").exists():
+            raise SystemExit(f"No evals.csv in {CAL_DIR}: calibrate this profile point first")
+        N_SEEDS = a.seeds
+        config.IMAGE_HOURS = sorted({h for hv in config.VALIDATION_OUTPUTS.values() for h in hv} | set(CAL_IMAGE_HOURS))
+        config.EXTRA_HOURS = []
+        with Pool(a.procs) as pool:
+            validate(pool, a.validate)
+        raise SystemExit(0)
     if a.profile_summary:
         profile_summary()
         raise SystemExit(0)

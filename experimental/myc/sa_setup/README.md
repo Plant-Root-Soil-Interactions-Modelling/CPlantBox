@@ -319,6 +319,10 @@ done
 sbatch sa_run.sbatch calibrate.py --profile-summary   # after (or during) the runs
 ```
 
+**Validation over a longer window:** `calibrate.sbatch --profile 0.012 --validate 120` runs 16 seeds over 120 h at the best
+point of that profile folder (no fitting) and evaluates the same runs over 0–60 h and 0–120 h: are K1, K2 and
+front_velocity off, or is 60 h too short for their fits? Output `validate_120h.{txt,csv}` in the profile folder.
+
 The text below describes the general method and the earlier 11-parameter setup with priors.
 
 Root finding `F(x) = 0` with `F_i = log(y_i / y*_i) / log(1 + tol_i)`. A target counts as
