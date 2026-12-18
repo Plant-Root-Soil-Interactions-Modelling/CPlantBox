@@ -85,7 +85,7 @@ std::shared_ptr<OrganSpecificParameter> LeafRandomParameter::realize() {
     double res;
     double nob_sd = pl->randn() * nobs();
     int nob_real = round(std::max(nob() + nob_sd, 0.)); // real maximal number of branching points
-    bool hasLaterals = (successorST.size() > 0);
+    bool hasLaterals = (successorST.size() > 0) && (nob_real > 0); // without branching points there are no laterals
     if ((shapeType == shape_2D) && (leafGeometry.size() == 0)) // because default value of shapeType is shape_2D
     {
         std::cout << "shapeType set to shape_2D but no 2D shape data given, set shapeType to cylinder" << std::endl;

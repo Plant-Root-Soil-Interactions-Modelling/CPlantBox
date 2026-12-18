@@ -82,7 +82,7 @@ std::shared_ptr<OrganSpecificParameter> StemRandomParameter::realize() {
     double res;
     double nob_sd = pl->randn() * nobs();
     int nob_real = round(std::max(nob() + nob_sd, 0.)); // real maximal number of branching points
-    bool hasLaterals = (successorST.size() > 0);
+    bool hasLaterals = (successorST.size() > 0) && (nob_real > 0); // without branching points there are no laterals
     if (dx <= dxMin) {
         std::cout << "dx <= dxMin, dxMin set to dx/2" << std::endl;
         this->dxMin = dx / 2;
