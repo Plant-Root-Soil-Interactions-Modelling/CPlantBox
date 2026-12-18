@@ -11,6 +11,9 @@ first, and again after evaluate_pooled.py). Figures:
   fig_time       relative mu* against the time after t*
   fig_response   mean output per level of the most important parameters, with the value of the paper
   fig_ana_theory alpha of all design points against the mean-field estimate 2 distTH ana / dt
+
+mu*_rel is relative to the largest mu* above the noise of the output. n: number of elementary effects behind an index (column
+labels of fig_matrix, in brackets in fig_ranking); alpha and beta rest on few, because failed steps drop out.
 """
 import numpy as np
 import pandas as pd
@@ -71,9 +74,25 @@ def name(n):
 
 
 def factors(d):
-    """Factors without the control, grouped, within a group by their largest relative mu*."""
-    imp = d[d.role != "control"].groupby("factor").mu_star_rel.max()
+    """Factors without the control, grouped, within a group by their largest relative mu* above noise."""
+    d = d[d.role != "control"]
+    imp = d.mu_star_rel.where(~d.in_noise.astype(bool), 0).groupby(d.factor).max()
     return [n for g in GROUPS for n in imp.sort_values(ascending=False).index if group(n) == g]
+
+
+def normalise(ind):
+    """mu*_rel relative to the largest mu* ABOVE the noise per output and time. The largest of all can be a factor within noise that
+    rests on a few elementary effects (m5: R_succ_BAS for alpha, n = 3) and would shrink all others."""
+    ok = ind.mu_star.where(~ind.in_noise.astype(bool) & (ind.role != "control"))
+    keys = [ind.time, ind.output]
+    ref = ok.groupby(keys).transform("max").fillna(ind.mu_star.groupby(keys).transform("max")).replace(0, np.nan)
+    return ind.assign(ref=ref, mu_star_rel=ind.mu_star / ref)
+
+
+def n_range(d):
+    d = d[d.role != "control"]
+    lo, hi = d.n_ee.min(), d.n_ee.max()
+    return f"n = {lo:.0f}" if lo == hi else f"n = {lo:.0f}–{hi:.0f}"
 
 
 def at(ind, o):
@@ -152,11 +171,11 @@ def fig_matrix(ind):
         dark = np.isfinite(M[y, x]) and abs(M[y, x]) > 0.7
         ax.text(x, y, s, ha="center", va="center", fontsize=5 if s == "n/a" else 7.5, color="white" if dark else INK2)
     group_lines(ax, order)
-    ax.set_xticks(range(len(outs)), [f"{MAIN[o][0]}\n({MAIN[o][2]:g} h)" for o in outs], rotation=45, ha="right",
+    ax.set_xticks(range(len(outs)), [f"{MAIN[o][0]}\n({MAIN[o][2]:g} h, {n_range(at(ind, o))})" for o in outs], rotation=45, ha="right",
                   rotation_mode="anchor", fontsize=7)
     ax.set_yticks(range(len(order)), [name(n) for n in order], fontsize=7.5)
     cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02, ticks=[-1, -0.5, 0, 0.5, 1])
-    cb.set_label("signed μ* / max μ* of the output\n(negative: output decreases with the parameter)", fontsize=7)
+    cb.set_label("signed μ* / largest μ* above noise\n(negative: output decreases with the parameter)", fontsize=7)
     cb.outline.set_visible(False)
     save(fig, "fig_matrix")
 
@@ -173,18 +192,20 @@ def fig_ranking(ind, n_top=8):
         d = at(ind, o)
         d = d[d.role != "control"].nlargest(n_top, "mu_star").iloc[::-1]
         y = np.arange(len(d))
-        ax.barh(y, d.mu_star, height=0.62, color=[am.COLORS[group(n)] for n in d.index])
+        ax.barh(y, d.mu_star, height=0.62, color=[matplotlib.colors.to_rgba(am.COLORS[group(n)], 0.3 if d.in_noise[n] else 1)
+                                                   for n in d.index])
         ax.errorbar(d.mu_star, y, xerr=[d.mu_star - d.mu_star_lo, d.mu_star_hi - d.mu_star], fmt="none", ecolor=INK,
                     elinewidth=0.7, capsize=1.5)
         ax.scatter(d.noise_threshold, y, marker="|", s=55, color=INK, lw=1.4, zorder=4)
-        ax.set_yticks(y, [name(n).replace(" $p_{ana}$", "").replace(" $dist_{TH}$", "") for n in d.index], fontsize=6.5)
+        ax.set_yticks(y, [name(n).replace(" $p_{ana}$", "").replace(" $dist_{TH}$", "") + f" ({d.n_ee[n]:.0f})" for n in d.index], fontsize=6.5)
         ax.set_xlim(left=0)
         ax.set_xlabel(f"μ* ({MAIN[o][1]})" if MAIN[o][1] != "–" else "μ*", fontsize=7)
         letter(ax, i, MAIN[o][0])
         clean(ax, "x")
     fig.tight_layout(rect=(0, 0.05, 1, 1), w_pad=0.8)
-    fig.legend(handles=group_handles("bar") + [Line2D([], [], ls="", marker="|", ms=8, mew=1.4, color=INK, label="noise threshold (95 %)")],
-               loc="lower center", ncol=4, frameon=False, fontsize=7.5)
+    fig.legend(handles=group_handles("bar") + [Line2D([], [], ls="", marker="|", ms=8, mew=1.4, color=INK, label="noise threshold (95 %)"),
+                                               Patch(color=INK2, alpha=0.3, label="faint: within noise")],
+               loc="lower center", ncol=5, frameon=False, fontsize=7.5)
     save(fig, "fig_ranking")
 
 
@@ -233,8 +254,8 @@ def fig_musigma(ind, n_label=4):
         o = outs[i]
         d = at(ind, o)
         d = d[d.role != "control"]
-        m = d.mu_star.max()                         # both axes relative to the largest mu*
-        lim = 1.12 * max(1.0, (d.sigma / m).max())
+        m = d.ref.iloc[0]                           # both axes relative to the largest mu* above noise
+        lim = 1.12 * max(1.0, (d.sigma / m).max(), (d.mu_star / m).max())
         for s in (0.5, 1.0):                        # guide lines sigma / mu*
             ax.plot([0, lim], [0, s * lim], color="#b5b3ad", lw=0.7, ls="-" if s == 1 else ":", zorder=1)
         for n, r in d.iterrows():
@@ -394,7 +415,7 @@ def main():
                          "xtick.labelsize": 7, "ytick.labelsize": 7})
     am.setup("morris")
     ind = pd.read_csv(idx)
-    ind = ind[ind.region == "all"]
+    ind = normalise(ind[ind.region == "all"])
     design = pd.read_csv(R / "design_morris.csv")
     out = pd.read_csv(R / "outputs_morris.csv").merge(design[["run_id", "traj", "step"]], on="run_id")
     pts = design_values(design, out, pd.read_csv(pool))
