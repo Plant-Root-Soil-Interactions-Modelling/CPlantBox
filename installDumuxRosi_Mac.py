@@ -76,7 +76,7 @@ brew_packages = [
     'boost',
     'open-mpi',
     'python',
-    'qt'
+    'qt', 'suite-sparse'
 ]
 
 missing = []
