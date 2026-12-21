@@ -27,7 +27,7 @@ SHOW = ["front_speed", "spread_r90", "max_tip_density", "front_velocity", "v_tip
         "wait_days"]   # wait_days: up to t* both groups are identical (same seeds), the difference must be 0
 OFF, ON = "long", "long_roots_on"
 LABELS = {OFF: "roots off at t*", ON: "roots growing on"}
-COLORS = {OFF: "#2a78d6", ON: "#eb6834"}
+COLORS = {OFF: "#5601a4", ON: "#e56a5d"}     # plasma, as analyze_morris.COLORS runner / bas
 INK, INK2, GRID = "#1f1f1e", "#5f5e5a", "#e4e3df"
 # quantities of model_hook.influx_diagnostics: key in raw.npz -> label
 INFLUX = {"diag_cross_in": "hyphae crossing into the fungal side [h⁻¹]",

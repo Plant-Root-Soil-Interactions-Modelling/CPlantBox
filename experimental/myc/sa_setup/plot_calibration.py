@@ -198,8 +198,8 @@ def fig_summary(val, hours):
          plt.Line2D([], [], ls="", marker="s", color=INK, label="image graph at 60 h"),
          plt.Rectangle((0, 0), 1, 1, color=RUNNER_C, alpha=0.13, label="target ± tolerance")]
     ax.legend(handles=h, frameon=False, fontsize=6.5, loc="upper left", bbox_to_anchor=(1.01, 1))
-    ax.set_title(f"distTH {cal.CAL_DIR.name.split('_')[-1][:-2]} µm,{'validation' if hours > cal.HOURS else 'calibration'} runs: "
-                 "targets (blue) and validation (black, not fitted)", loc="left", fontsize=8, color=INK)
+    ax.set_title(f"distTH {cal.CAL_DIR.name.split('_')[-1][:-2]} µm, {'validation' if hours > cal.HOURS else 'calibration'} runs: "
+                 "targets (purple) and validation (black, not fitted)", loc="left", fontsize=8, color=INK)
     save(fig, "fig_cal_summary")
 
 
@@ -220,8 +220,8 @@ def fig_wave(raws, hours):
     mid = (t[1:] + t[:-1]) / 2
     t_edges = np.concatenate(([t[0] - (mid[0] - t[0])], mid, [t[-1] + (t[-1] - mid[-1])]))
     fig, ax = plt.subplots(1, 3, figsize=(pp.WIDTH, 2.3), gridspec_kw={"width_ratios": [1, 1, 0.9]})
-    for k, (M, lab, cm) in enumerate([(rho, "runner length density (µm mm$^{-2}$)", "Blues"),
-                                      (tips, "runner tip density (mm$^{-2}$)", "Blues")]):
+    for k, (M, lab, cm) in enumerate([(rho, "runner length density (µm mm$^{-2}$)", "plasma"),
+                                      (tips, "runner tip density (mm$^{-2}$)", "plasma")]):
         im = ax[k].pcolormesh(t_edges, edges, M, cmap=cm, shading="flat", rasterized=True)
         cb = fig.colorbar(im, ax=ax[k], pad=0.02, fraction=0.06)
         cb.set_label(lab, fontsize=6.5)
@@ -390,7 +390,7 @@ def fig_ridge(ridge):
         a.set_xlabel("distTH (µm)")
     for a in (axs[1], axs[6]):
         a.set_ylabel("model / experiment")
-    fig.suptitle("best point per ridge point, calibration runs, 0–60 h (image graph: 60 h): targets (blue, band = tolerance) "
+    fig.suptitle("best point per ridge point, calibration runs, 0–60 h (image graph: 60 h): targets (purple, band = tolerance) "
                  "and validation (black, not fitted)", fontsize=7, color=INK, x=0.01, ha="left")
     fig.tight_layout()
     save(fig, "fig_cal_ridge")

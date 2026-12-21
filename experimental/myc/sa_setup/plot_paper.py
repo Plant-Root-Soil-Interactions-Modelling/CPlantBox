@@ -175,7 +175,7 @@ def fig_matrix(ind):
             M[i, j] = np.sign(r.mu) * r.mu_star_rel
             if abs(r.mu) < 0.5 * r.mu_star:     # the sign changes over the factor space
                 marks.append((j, i, "±"))
-    cmap = LinearSegmentedColormap.from_list("div", ["#184f95", "#6da7ec", "#f0efec", "#f3a07c", "#b5401a"])
+    cmap = LinearSegmentedColormap.from_list("div", am.DIV)
     fig, ax = plt.subplots(figsize=(WIDTH, 0.2 * len(order) + 1.5))
     im = heat(ax, M, cmap, -1, 1)
     for x, y, s in marks:
@@ -441,7 +441,7 @@ def fig_ana_theory(pts, runner=False):
     d["theory"] = 2 * d.ana * d.distTH * 1e4 / dt * d.f      # [µm/h]
     d["um"] = (d.distTH * 1e4).round(1)
     levels = sorted(d.um.unique())
-    cols = ["#9ec5f4", "#3987e5", "#184f95", "#0b2545"]
+    cols = ["#fb9f3a", "#d6556d", "#8f0da4", "#0d0887"]          # plasma, light to dark with distTH
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 3.0))
     lo, hi = min(d.theory.min(), d.alpha.min()) * 0.7, max(d.theory.max(), d.alpha.max()) * 1.4
     for k, u in enumerate(levels):

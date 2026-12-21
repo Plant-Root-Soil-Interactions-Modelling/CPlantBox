@@ -58,13 +58,16 @@ def setup(tag):
 setup("morris")
 
 # colours (categories runner/BAS/shared/control, sequence for the heatmap); inoculum is never shown together with shared
-COLORS = {"runner": "#2a78d6", "bas": "#eb6834", "shared": "#1b8a6b", "geometry": "#8a5fbf", "control": "#8a8a85",
-          "inoculum": "#1b8a6b"}
+# colours from matplotlib's plasma colormap (runner 0.15, BAS 0.67, shared 0.85, geometry 0.37); every pair stays
+# apart under protan/deutan/tritan simulation (OKLab ΔE >= 7.5, markers as second cue)
+COLORS = {"runner": "#5601a4", "bas": "#e56a5d", "shared": "#feba2c", "geometry": "#a62298", "control": "#8a8a85",
+          "inoculum": "#feba2c"}
 LABELS = {"runner": "Runner", "bas": "BAS", "shared": "shared", "geometry": "geometry (layer)", "control": "control",
           "inoculum": "root / inoculum"}
 MARKERS = {"runner": "o", "bas": "s", "shared": "D", "geometry": "P", "control": "X", "inoculum": "D"}
 INK, INK2, GRID = "#1f1f1e", "#5f5e5a", "#e4e3df"
-SEQ = ["#fcfcfb", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
+SEQ = ["#f0f921", "#feba2c", "#f2844b", "#d6556d", "#b12a90", "#7e03a8", "#4903a0", "#0d0887"]   # plasma, reversed
+DIV = ["#0d0887", "#7e5bb8", "#f0efec", "#f4a26a", "#c9472c"]                                   # plasma poles, grey centre
 
 
 def _style(ax):

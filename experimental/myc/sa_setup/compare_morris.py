@@ -28,9 +28,9 @@ import config
 
 SA_OUTPUTS = config.SNAPSHOT_OUTPUTS + config.WAVE_OUTPUTS
 INK, INK2, GRID = "#1f1f1e", "#5f5e5a", "#e4e3df"
-SEQ = ["#fcfcfb", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
-DIV = ["#b5541c", "#eb6834", "#f6b48f", "#fcfcfb", "#9ec5f4", "#3987e5", "#184f95"]  # new < old | new > old
-OLD_C, NEW_C = "#8a8a85", "#2a78d6"
+SEQ = ["#f0f921", "#feba2c", "#f2844b", "#d6556d", "#b12a90", "#7e03a8", "#4903a0", "#0d0887"]   # plasma, reversed
+DIV = ["#c9472c", "#e56a5d", "#f6b48f", "#fcfcfb", "#b49ad8", "#6a2fb0", "#0d0887"]  # new < old | new > old
+OLD_C, NEW_C = "#8a8a85", "#5601a4"
 
 
 def load(folder):
