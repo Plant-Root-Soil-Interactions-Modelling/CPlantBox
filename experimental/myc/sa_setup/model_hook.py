@@ -253,8 +253,22 @@ def persistence_diagnostics(mycp, x0, max_lag=None, min_length=None):
     return {"persistence_length_median": float(np.median(lps)) if len(lps) else np.nan, "persistence_n": float(len(lps))}
 
 
+def save_geometry_npz(mycp, path, **extra):
+    """All segments of the final plant: node coordinates [cm], segment node indices, creation time [d], organ type, sub type and
+    radius [cm] per segment, plus `extra` (dish, rings, t*)."""
+    import plantbox as pb
+    ana = pb.SegmentAnalyser(mycp)
+    np.savez_compressed(
+        path, nodes=np.array([[n.x, n.y, n.z] for n in ana.nodes], dtype=np.float32).reshape(-1, 3),
+        segs=np.array([[s.x, s.y] for s in ana.segments], dtype=np.int32).reshape(-1, 2),
+        **{k: np.array(ana.getParameter(p), dtype=np.float32 if k in ("ct", "radius") else np.int8)
+           for k, p in (("ct", "creationTime"), ("organType", "organType"), ("subType", "subType"), ("radius", "radius"))},
+        **{k: np.float64(v) for k, v in extra.items()})
+
+
 def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None,
-             steps_per_day: int | None = None, roots_on: bool = False, sim_args: dict | None = None) -> list[Path]:
+             steps_per_day: int | None = None, roots_on: bool = False, sim_args: dict | None = None,
+             save_geometry: bool = False) -> list[Path]:
     """hours: simulation time after t* [h], default config.HOURS_HYPHAE (for the long test).
     steps_per_day: time steps per day, default config.STEPS_PER_DAY (for the dt convergence test). The evaluation
     stays hourly (times from makeSimulation), only the numerical step changes.
@@ -262,7 +276,9 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
     (colonization and hyphal emergence stay on in both cases).
     sim_args: factors with target "sim" (config.INOCULUM_FACTORS, SA_GEOMETRY): "root_days" (duration of the root phase [d],
     default config.ROOT_DAYS), "hyphae_layer" (thickness of the hyphal layer [cm], default config.HYPHAE_LAYER) and
-    keyword arguments of makeSimulation (seed_pos_x, hyphal_emergence_density)."""
+    keyword arguments of makeSimulation (seed_pos_x, hyphal_emergence_density).
+    save_geometry: also outdir/geometry.npz, all segments of the final plant with creation time (pictures of the colony at
+    earlier times, example_runs.py)."""
     hours = int(hours) if hours else config.HOURS_HYPHAE
     steps_per_day = int(steps_per_day) if steps_per_day else config.STEPS_PER_DAY
     sim_args = dict(sim_args or {})
@@ -307,6 +323,9 @@ def simulate(xml_path: Path, seed: int, outdir: Path, hours: float | None = None
     rings, location, area = amfs.ringsAround(center_y, config.RING_RADIUS, config.N_RINGS, dish["small_hyphae_dish"],
                                              layer, dish["barrier_thickness"], dish["radius"])
     area = area[:, None]                                                     # [mm^2]
+    if save_geometry:
+        save_geometry_npz(mycp, outdir / "geometry.npz", time_star=time_star, dish_radius=dish["radius"],
+                          barrier_thickness=dish["barrier_thickness"], ring_center_y=center_y, ring_radius=config.RING_RADIUS)
     # as petridishsimauto.py: rings -> rows, time steps -> columns
     mats = amfd.getParasPerRing(["nodeTips", "anastomosis", "length"], times, mycp, rings,
                                 subTypes=list(amfd.HYPHAL_SUBTYPES), increments=["anastomosis"])
