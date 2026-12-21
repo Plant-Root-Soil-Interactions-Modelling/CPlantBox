@@ -795,29 +795,7 @@ def validate(pool, hours):
     refs = {**{t.output: t.value for t in TARGETS if t.hour is None}, **config.VALIDATION_WAVE}
     n_rings = ["n_wave_rings", "n_K1_rings", "n_tip_rings"]
     windows = sorted({CAL_IMAGE_HOURS[-1], hours})
-    rng = np.random.default_rng(0)
-    draws = [rng.integers(0, len(raws), len(raws)) for _ in range(N_BOOT)]
-    rows = []
-    for w in windows:
-        preps = [ev.prepare(ev.truncate(raw, w), w) for raw in raws]
-        y = ev.wave_quantities(preps)
-        boot = [ev.wave_quantities([preps[i] for i in d]) for d in draws]
-        for o in list(refs) + n_rings:
-            v = np.array([q[o] for q in boot], dtype=float)
-            # share of bootstrap samples in which the quantity is defined: low = the fit hangs on few rings
-            rows.append({"window_h": w, "output": o, "value": float(y[o]), "paper": refs.get(o, np.nan),
-                         "se": float(np.nanstd(v)) if np.isfinite(v).any() else np.nan, "defined": float(np.isfinite(v).mean())})
-    image = {**{o: dict(hv) for o, hv in config.VALIDATION_OUTPUTS.items()}}
-    for t in TARGETS:
-        if t.hour is not None:
-            image.setdefault(t.output, {})[t.hour] = t.value
-    for o, hv in image.items():
-        for h, ref in sorted(hv.items()):
-            v = np.array([ev.snapshot_outputs(raw, h).get(o, np.nan) for raw in raws], dtype=float)
-            n = int(np.isfinite(v).sum())
-            rows.append({"window_h": h, "output": f"{o}@{h:g}h", "value": float(np.nanmean(v)) if n else np.nan, "paper": ref,
-                         "se": float(np.nanstd(v, ddof=1) / math.sqrt(n)) if n > 1 else np.nan, "defined": n / len(raws)})
-    df = pd.DataFrame(rows)
+    df = validation_rows(raws, windows)
     df.to_csv(CAL_DIR / f"validate_{hours}h.csv", index=False)
 
     cell = lambda o, w: df[(df.output == o) & (df.window_h == w)].iloc[0]
@@ -840,6 +818,36 @@ def validate(pool, hours):
         L += ["", "Failed runs:"] + [f"  {n} x {e}" for e, n in errors.most_common(5)]
     (CAL_DIR / f"validate_{hours}h.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L) + f"\n-> {CAL_DIR / f'validate_{hours}h.txt'}")
+
+
+def validation_rows(raws, windows):
+    """Targets without hour and config.VALIDATION_WAVE over every window 0..w (pooled over the runs, bootstrap SE over the
+    runs), image graph outputs at their hours (mean ± SE over the runs). Columns window_h, output, value, paper, se, defined."""
+    refs = {**{t.output: t.value for t in TARGETS if t.hour is None}, **config.VALIDATION_WAVE}
+    n_rings = ["n_wave_rings", "n_K1_rings", "n_tip_rings"]
+    rng = np.random.default_rng(0)
+    draws = [rng.integers(0, len(raws), len(raws)) for _ in range(N_BOOT)]
+    rows = []
+    for w in windows:
+        preps = [ev.prepare(ev.truncate(raw, w), w) for raw in raws]
+        y = ev.wave_quantities(preps)
+        boot = [ev.wave_quantities([preps[i] for i in d]) for d in draws]
+        for o in list(refs) + n_rings:
+            v = np.array([q[o] for q in boot], dtype=float)
+            # share of bootstrap samples in which the quantity is defined: low = the fit hangs on few rings
+            rows.append({"window_h": w, "output": o, "value": float(y[o]), "paper": refs.get(o, np.nan),
+                         "se": float(np.nanstd(v)) if np.isfinite(v).any() else np.nan, "defined": float(np.isfinite(v).mean())})
+    image = {**{o: dict(hv) for o, hv in config.VALIDATION_OUTPUTS.items()}}
+    for t in TARGETS:
+        if t.hour is not None:
+            image.setdefault(t.output, {})[t.hour] = t.value
+    for o, hv in image.items():
+        for h, ref in sorted(hv.items()):
+            v = np.array([ev.snapshot_outputs(raw, h).get(o, np.nan) for raw in raws], dtype=float)
+            n = int(np.isfinite(v).sum())
+            rows.append({"window_h": h, "output": f"{o}@{h:g}h", "value": float(np.nanmean(v)) if n else np.nan, "paper": ref,
+                         "se": float(np.nanstd(v, ddof=1) / math.sqrt(n)) if n > 1 else np.nan, "defined": n / len(raws)})
+    return pd.DataFrame(rows)
 
 
 def check(procs):

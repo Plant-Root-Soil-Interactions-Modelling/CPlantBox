@@ -1,20 +1,24 @@
 """
 Calibration results for the paper, from runs that already exist (no simulation):
 
-    python plot_calibration.py                    # profile point 120 µm (config: DEFAULT_PROFILE)
-    python plot_calibration.py --profile 0.006    # another ridge point
+    python plot_calibration.py                    # all ridge points with evals.csv
+    python plot_calibration.py --profile 0.012    # only these ridge points (distTH in cm)
 
 1. Threshold check (all ridge points with evals.csv): alpha and beta of the runners at the best point of each profile, with the
    threshold of the calibration (rings and hours with >= ENCOUNTER_MIN_TIPS growing runner tips) and without it (all rings), over
    the 60 h calibration runs and, where they exist, the 120 h validation runs (windows 0-60 h and 0-120 h).
    -> calibration/ridge/threshold_check.{txt,csv}
-2. Figures of ONE profile point (its validation runs, calibrate.py --profile VALUE --validate 120):
-   fig_cal_summary   model / paper for targets and validation outputs, windows 0-60 h and 0-120 h (validate_<h>h.csv)
+2. Figures of every profile point, from the longest runs at its best point (the 120 h validation runs where
+   calibrate.py --profile VALUE --validate 120 was run, else the 60 h calibration runs):
+   fig_cal_summary   model / paper for targets and validation outputs, windows 0-60 h and 0-120 h (validate_<h>h.csv; for
+                     the calibration runs the same table is computed here and cached in summary_<h>h.csv)
    fig_cal_wave      runner length density and runner tip density per ring over time (mean over the seeds), arrival of the
                      length wave t_n against the ring radius with the front velocity
    fig_cal_rates     alpha(t) and beta(t) of the runners in 6 h bins, pooled over the seeds, with and without threshold
    fig_cal_image     image graph quantities at 20, 40, 60 h against the paper
-   -> calibration/ridge/plots/profile_<v>um/
+   -> calibration/ridge/plots/profile_distTH_<v>um/
+3. fig_cal_ridge: all ridge points side by side (calibration runs, 0-60 h): calibrated parameters, targets and validation
+   outputs against distTH.  -> calibration/ridge/plots/
 """
 import argparse
 import json
@@ -189,12 +193,13 @@ def fig_summary(val, hours):
     ax.set_xlim(min(lo, 0.45), max(hi, 2.2))
     ax.set_xlabel("model / experiment")
     pp.clean(ax, "x")
-    h = [plt.Line2D([], [], ls="", marker="o", mfc="white", color=INK, label=f"0–{wins[0]} h"),
-         plt.Line2D([], [], ls="", marker="o", color=INK, label=f"0–{wins[-1]} h"),
+    h = ([plt.Line2D([], [], ls="", marker="o", mfc="white", color=INK, label=f"0–{wins[0]} h")] if len(wins) > 1 else []) + \
+        [plt.Line2D([], [], ls="", marker="o", color=INK, label=f"0–{wins[-1]} h"),
          plt.Line2D([], [], ls="", marker="s", color=INK, label="image graph at 60 h"),
          plt.Rectangle((0, 0), 1, 1, color=RUNNER_C, alpha=0.13, label="target ± tolerance")]
     ax.legend(handles=h, frameon=False, fontsize=6.5, loc="upper left", bbox_to_anchor=(1.01, 1))
-    ax.set_title("targets (blue) and validation (black, not fitted)", loc="left", fontsize=8, color=INK)
+    ax.set_title(f"distTH {cal.CAL_DIR.name.split('_')[-1][:-2]} µm,{'validation' if hours > cal.HOURS else 'calibration'} runs: "
+                 "targets (blue) and validation (black, not fitted)", loc="left", fontsize=8, color=INK)
     save(fig, "fig_cal_summary")
 
 
@@ -275,12 +280,14 @@ def fig_rates(raws, hours):
         t = TARGET[o]
         ax[i].axhspan(t.value / (1 + t.tol_eff), t.value * (1 + t.tol_eff), color=INK2, alpha=0.12, lw=0)
         ax[i].axhline(t.value, color=INK2, lw=0.8)
-        ax[i].axvline(cal.HOURS, color=INK2, lw=0.6, ls=":")
+        if hours > cal.HOURS:
+            ax[i].axvline(cal.HOURS, color=INK2, lw=0.6, ls=":")
         ax[i].set(xlabel="time after $t^*$ (h)", ylabel=lab, ylim=(0, None))
         pp.clean(ax[i], "y")
         pp.letter(ax[i], i)
     ax[0].legend(frameon=False, fontsize=6.5)
-    ax[1].text(cal.HOURS, ax[1].get_ylim()[1], " end of the\n calibration window", fontsize=6, color=INK2, va="top")
+    if hours > cal.HOURS:
+        ax[1].text(cal.HOURS, ax[1].get_ylim()[1], " end of the\n calibration window", fontsize=6, color=INK2, va="top")
     fig.tight_layout()
     save(fig, "fig_cal_rates")
 
@@ -296,7 +303,9 @@ def fig_image(raws):
     for i, (o, lab) in enumerate(IMAGE):
         v = np.array([[ev.snapshot_outputs(r, h).get(o, np.nan) for h in hs] for r in raws], float)
         n = np.isfinite(v).sum(0)
-        m, se = np.nanmean(v, 0), np.nanstd(v, 0, ddof=1) / np.sqrt(np.maximum(n, 1))
+        with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # hours without image graph (calibration runs: only 60 h): nan
+            m, se = np.nanmean(v, 0), np.nanstd(v, 0, ddof=1) / np.sqrt(np.maximum(n, 1))
         ax[i].errorbar(hs, m, yerr=se, marker="o", ms=3.5, lw=1, color=RUNNER_C, capsize=0, label="model")
         hr = sorted(ref.get(o, {}))
         ax[i].plot(hr, [ref[o][h] for h in hr], ls="", marker="s", ms=4, mfc="white", color=INK, label="experiment")
@@ -308,33 +317,123 @@ def fig_image(raws):
     save(fig, "fig_cal_image")
 
 
+def summary_table(raws, hours):
+    """validate_<hours>h.csv of the profile folder if it exists (validation runs), else the same table from these runs
+    (calibrate.validation_rows, windows 0-60 h and 0-hours), cached in OUT/summary_<hours>h.csv."""
+    vcsv = cal.CAL_DIR / f"validate_{hours}h.csv"
+    if hours > cal.HOURS and vcsv.exists():
+        return pd.read_csv(vcsv)
+    cache = OUT / f"summary_{hours}h.csv"
+    if cache.exists():
+        df = pd.read_csv(cache)
+        if "n_runs" in df and int(df.n_runs.iloc[0]) == len(raws):
+            return df
+    print(f"  wave and image outputs of {len(raws)} runs (bootstrap {cal.N_BOOT}) ...", flush=True)
+    df = cal.validation_rows(raws, sorted({cal.HOURS, hours}))
+    df["n_runs"] = len(raws)
+    df.to_csv(cache, index=False)
+    return df
+
+
+# --------------------------------------------------------------------------
+# all ridge points together (calibration runs, window 0-60 h)
+# --------------------------------------------------------------------------
+RIDGE_PANELS = [  # (output in the summary table, label, target?)
+    ("alpha", "α", True), ("beta", "β", True), ("bas_share_image@60h", "BAS share", True),
+    ("front_velocity", "front velocity", False), ("K1", "$K_1$", False), ("K2", "$K_2$", False),
+    ("L_RH_image@60h", "$L_{RH}$", False), ("global_efficiency_rel@60h", "global eff.", False), ("cost_rel@60h", "cost", False)]
+
+
+def fig_ridge(ridge):
+    """ridge: [(distTH [µm], best row of evals.csv, free parameter names, summary table of the 60 h runs)]."""
+    global OUT
+    OUT = cal.RIDGE_DIR / "plots"
+    x = np.array([r[0] for r in ridge])
+    fig, axs = plt.subplots(2, 5, figsize=(pp.WIDTH, 3.5), sharex=True)
+    axs = axs.ravel()
+    a = axs[0]
+    names = ridge[0][2]
+    i_ref = int(np.argmin(np.abs(x - DEFAULT_PROFILE * 1e4)))
+    styles = [dict(color=INK, marker="o"), dict(color=RUNNER_C, marker="s"), dict(color=BAS_C, marker="^"),
+              dict(color=INK2, marker="D")]
+    for k, n in enumerate(names):
+        y = np.array([r[1][n] for r in ridge], float)
+        a.plot(x, y / y[i_ref], ms=3, lw=0.9, label=n, **styles[k % len(styles)])
+    if "ana" in names:
+        y = np.array([r[1]["ana"] for r in ridge], float) * x
+        a.plot(x, y / y[i_ref], color=INK2, ls="--", lw=0.9, label="ana · distTH")
+    a.set(yscale="log", ylabel=f"relative to {x[i_ref]:g} µm")
+    a.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    a.legend(frameon=False, fontsize=5.5, loc="best")
+    pp.clean(a, "y")
+    pp.letter(a, 0, "calibrated")
+    for k, (o, lab, tg) in enumerate(RIDGE_PANELS, start=1):
+        a = axs[k]
+        c = [r[3][(r[3].output == o) & (r[3].window_h == cal.HOURS)] for r in ridge]
+        v = np.array([d.value.iloc[0] / d.paper.iloc[0] if len(d) else np.nan for d in c])
+        e = np.array([d.se.iloc[0] / d.paper.iloc[0] if len(d) else np.nan for d in c])
+        col = RUNNER_C if tg else INK
+        if tg:
+            t = TARGET[o.split("@")[0]]
+            a.axhspan(1 / (1 + t.tol_eff), 1 + t.tol_eff, color=RUNNER_C, alpha=0.13, lw=0)
+        a.axhline(1, color=INK2, lw=0.7)
+        a.errorbar(x, v, yerr=np.where(np.isfinite(e), e, 0), color=col, marker="o", ms=3, lw=0.9, capsize=0)
+        a.set_ylim(0, max(2.0, np.nanmax(v + np.nan_to_num(e)) * 1.08) if np.isfinite(v).any() else 2.0)
+        pp.clean(a, "y")
+        pp.letter(a, k, lab)
+    for a in axs:
+        a.axvline(x[i_ref], color=INK2, lw=0.6, ls=":")
+        a.set_xscale("log")
+        a.set_xticks(x, [f"{v:g}" for v in x], fontsize=6, rotation=90)
+        a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    for a in axs[5:]:
+        a.set_xlabel("distTH (µm)")
+    for a in (axs[1], axs[6]):
+        a.set_ylabel("model / experiment")
+    fig.suptitle("best point per ridge point, calibration runs, 0–60 h (image graph: 60 h): targets (blue, band = tolerance) "
+                 "and validation (black, not fitted)", fontsize=7, color=INK, x=0.01, ha="left")
+    fig.tight_layout()
+    save(fig, "fig_cal_ridge")
+
+
 def main():
     global OUT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", type=float, default=DEFAULT_PROFILE, help="ridge point (distTH in cm) of the figures")
-    ap.add_argument("--hours", type=int, default=config.HOURS_HYPHAE, help="validation runs of this length")
+    ap.add_argument("--profile", type=float, nargs="*", default=None,
+                    help="ridge points (distTH in cm) of the figures; default: all with evals.csv")
+    ap.add_argument("--hours", type=int, default=None,
+                    help="runs of this length; default: the longest at the best point (120 h validation where it exists)")
     a = ap.parse_args()
     plt.rcParams.update({"font.size": 7.5, "pdf.fonttype": 42, "ps.fonttype": 42, "axes.labelcolor": INK, "text.color": INK,
                          "xtick.labelsize": 7, "ytick.labelsize": 7})
     threshold_check()
 
-    b, upd = best_point(a.profile)
-    if b is None:
-        raise SystemExit(f"no evaluated point in {cal.CAL_DIR / 'evals.csv'}")
-    paths = run_folders(upd).get(a.hours, [])
-    vcsv = cal.CAL_DIR / f"validate_{a.hours}h.csv"
-    if not paths or not vcsv.exists():
-        raise SystemExit(f"no validation runs over {a.hours} h at the best point of {cal.CAL_DIR.name}: "
-                         f"calibrate.py --profile {a.profile} --validate {a.hours} first")
-    OUT = cal.RIDGE_DIR / "plots" / cal.CAL_DIR.name
-    OUT.mkdir(parents=True, exist_ok=True)
-    print(f"{cal.CAL_DIR.name}, evaluation {int(b['eval'])}: " + ", ".join(f"{p.name}={b[p.name]:.4g}" for p in cal.PARAMS)
-          + f"; {len(paths)} validation runs over {a.hours} h", flush=True)
-    raws = [model_hook.load_raw(p) for p in paths]
-    fig_summary(pd.read_csv(vcsv), a.hours)
-    fig_wave(raws, a.hours)
-    fig_rates(raws, a.hours)
-    fig_image(raws)
+    ridge = []
+    for v in a.profile or config.PROFILE_VALUES:
+        if not (cal.profile_dir(v) / "evals.csv").exists():
+            continue
+        b, upd = best_point(v)
+        if b is None:
+            print(f"{cal.CAL_DIR.name}: no evaluated point, skipped", flush=True)
+            continue
+        runs = run_folders(upd)
+        hours = a.hours or (max(runs) if runs else None)
+        if not runs.get(hours):
+            print(f"{cal.CAL_DIR.name}: no finished runs over {hours} h at the best point, skipped", flush=True)
+            continue
+        OUT = cal.RIDGE_DIR / "plots" / cal.CAL_DIR.name
+        OUT.mkdir(parents=True, exist_ok=True)
+        print(f"{cal.CAL_DIR.name}, evaluation {int(b['eval'])}: " + ", ".join(f"{p.name}={b[p.name]:.4g}" for p in cal.PARAMS)
+              + f"; {len(runs[hours])} runs over {hours} h", flush=True)
+        raws = {h: [model_hook.load_raw(p) for p in ps] for h, ps in runs.items() if h in (hours, cal.HOURS)}
+        fig_summary(summary_table(raws[hours], hours), hours)
+        fig_wave(raws[hours], hours)
+        fig_rates(raws[hours], hours)
+        fig_image(raws[hours])
+        if cal.HOURS in raws:
+            ridge.append((v * 1e4, b, [p.name for p in cal.PARAMS], summary_table(raws[cal.HOURS], cal.HOURS)))
+    if len(ridge) > 1:
+        fig_ridge(ridge)
 
 
 if __name__ == "__main__":
