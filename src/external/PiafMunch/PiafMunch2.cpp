@@ -147,6 +147,20 @@ extern int resistance_changed ;
 Fortran_vector  radius_ST ; // vol_Sympl is considered a variable, driven by its variation rate -- see function  Smooth_Parameter_and_BoundaryConditions_Changes()  below
 
 
+/**
+ * Target-oriented starch variation rate: k * (C - C_targ) * vol.
+ * The breakdown (negative rate) fades out smoothly when there is no starch left (below about C_fade), instead of being switched off at 0:
+ * an abrupt switch, or resetting the starch content in the solver state, makes the KLU solver (solver == 32) fail when C is close to C_targ.
+ * If the starch content is slightly < 0 (solver undershoot), the rate brings it back to 0.
+ */
+static double starchTargetRate(double k, double C, double C_targ, double vol, double Q_starch)
+{
+	const double C_fade = 3e-5; // (mmol / ml)
+	double rate = k * (C - C_targ) * vol;
+	if(rate < 0.){ rate *= Q_starch / (fabs(Q_starch) + C_fade * vol); }
+	return rate;
+}
+
 void PhloemFlux::C_fluxes(double t, int Nt)  
 {
 	for (int i = 1 ; i <= Nt ; i++) 
@@ -169,14 +183,9 @@ void PhloemFlux::C_fluxes(double t, int Nt)
 		}
 		Q_Mucil_dot[i] = std::max(0.,k_mucil_[cpp_id] *   Q_S_ST[i]);//mucilage exudation
 		//an alternate, target-oriented,  expression of starch variation rate, mutually exclusive of (AmSyn - kHyd * Amid), so that...
-        double Starch_dot_alt = k_S_ST * (CSTi - C_targ) * vol_ST[i] ;	
+        double Starch_dot_alt = starchTargetRate(k_S_ST, CSTi, C_targ, vol_ST[i], Q_S_ST[i]) ;	
 		Q_S_ST_dot[i] = StarchSyn + Starch_dot_alt - kHyd_S_ST *std::max(0., Q_S_ST[i]) ; // (Vmax and kHyd) or k3 (below),  or all three, should be zero
 		
-        if((Q_S_ST[i] <= 0.) && (Q_S_ST_dot[i] < 0.)) { // control negative starch concentrations (remove 4-lines-block if not relevant)
-            //cout << "at t=" << t << ", node#" << i << ": Starch <= 0 and Starch_dot < 0  =>  Starch_dot set to zero" << endl ;
-            Q_S_ST_dot[i] = 0. ;
-			Q_Mucil_dot[i] = 0. ;
-        }
         double st_2_starch = Q_S_ST_dot[i] ;//+ Q_Mucil_dot[i];
 		Q_S_ST_dot[i] -=  Q_Mucil_dot[i];
 		
@@ -190,12 +199,8 @@ void PhloemFlux::C_fluxes(double t, int Nt)
                 StarchSyn = Vmax_S_Mesophyll * max(0.,Q_Mesophyll[i]) /  (denominator) ; //  (Vmax and kHyd below) or k3 (below),  or all three, should be zero
             }
             //an alternate, target-oriented,  expression of starch variation rate, mutually exclusive of (AmSyn - kHyd * Amid), so that...
-            Starch_dot_alt = k_S_Mesophyll * (Cmeso - C_targMesophyll) * vol_ParApo[i] ;	
+            Starch_dot_alt = starchTargetRate(k_S_Mesophyll, Cmeso, C_targMesophyll, vol_ParApo[i], Q_S_Mesophyll[i]) ;	
             Q_S_Mesophyll_dot[i] = StarchSyn - kHyd_S_Mesophyll * Q_S_Mesophyll[i] + Starch_dot_alt ; // (Vmax and kHyd) or k3 (below),  or all three, should be zero
-            if((Q_S_Mesophyll[i] <= 0.) && (Q_S_Mesophyll_dot[i] < 0.)) { // control negative starch concentrations (remove 4-lines-block if not relevant)
-                //cout << "at t=" << t << ", node#" << i << ": Starch <= 0 and Starch_dot < 0  =>  Starch_dot set to zero" << endl ;
-                Q_S_Mesophyll_dot[i] = 0. ;
-            }
         }
 		
 		Q_Fl[i] = (Vmaxloading *len_leaf[i])* Cmeso/(Mloading + Cmeso) * exp(-CSTi* beta_loading);//phloem loading. from Stanfield&Bartlett_2022

@@ -247,6 +247,7 @@ class PhloemFlux: public CPlantBox::Photosynthesis, public std::enable_shared_fr
 	void aux(double t, double * y);
 	void update_viscosity() ;
 	void C_fluxes(double t, int Nt) ; // in  PiafMunch2.cpp
+	void setJacPattern(); ///< dependencies between the compartments, used by the KLU solver (solver == 32)
 	
 	std::vector<std::map<int,double>> waterLimitedGrowth(double t);
 	double adaptDt(std::shared_ptr<CPlantBox::Organ> org, double dt);
