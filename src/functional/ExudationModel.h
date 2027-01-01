@@ -7,6 +7,7 @@
 #include "RootSystem.h"
 
 #include <functional>
+#include <algorithm>
 
 
 namespace CPlantBox {

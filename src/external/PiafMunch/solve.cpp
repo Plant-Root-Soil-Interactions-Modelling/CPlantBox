@@ -223,11 +223,11 @@ void PhloemFlux::f(double t, double *y, double *y_dot) { // the function to be p
 		double QSTi = Q_ST[i];
 		
 		if (QSTi < 0.){ QSTi = 0. ; Q_ST[i] =0;}// fix any artefact from solver (may try C<0 even if actual C never does)
-		if (Q_Mesophyll[i] < 0.){ Q_Mesophyll[i] =0;}// fix any artefact from solver (may try C<0 even if actual C never does)
-		if (Q_S_ST[i] < 0.){ Q_S_ST[i] =0;}
+		// do not set Q_Mesophyll[i] < 0 to 0 in the solver state: it would create sucrose (mass balance error)
+		// do not set Q_S_ST[i] < 0 to 0 in the solver state: the KLU solver may then fail. Is done at the end of the simulation (see startPM)
 		C_ST[i] = QSTi / volSTi ; // Concentration of sugar in sieve tubes		(mmol / ml)
-		if (Q_Auxin[i] < 0.){ Q_Auxin[i] =0;}// fix any artefact from solver (may try C<0 even if actual C never does)
-        C_Auxin[i] = Q_Auxin[i] / volSTi ;
+		// do not set Q_Auxin[i] < 0 to 0 in the solver state: it would create auxin (mass balance error)
+        C_Auxin[i] = max(0., Q_Auxin[i]) / volSTi ;
         C_AuxinOut[i] = Q_AuxinOut[i] / volSTi ;
 	}
 	Q_ST_dot = y_dot ; 

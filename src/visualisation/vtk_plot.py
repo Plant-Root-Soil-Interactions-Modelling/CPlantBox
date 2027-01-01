@@ -277,7 +277,7 @@ def render_window(actor, title, scalarBar, bounds, interactiveImage = True):
             sb.SetHeight(0.9 * height)
             sb.SetWidth(width)
             sb.SetPosition(y)
-            ren.AddActor2D(sb)
+            ren.AddViewProp(sb)
 
     axes = vtk.vtkAxesActor()
     axes.AxisLabelsOff()  # because i am too lazy to change font size
@@ -382,7 +382,7 @@ def write_jpg(renWin, fileName, magnification = 5):
     ren = renWin.GetRenderers().GetFirstRenderer()
 
     # Find and temporarily adjust the scalar bar, so that screenshot has nice scale but viewer can also be reset
-    bars = [a for a in ren.GetActors2D() if isinstance(a, vtk.vtkScalarBarActor)]
+    bars = [a for a in ren.GetViewProps() if isinstance(a, vtk.vtkScalarBarActor)]
     # Patch titles with \n, hardcoded as there is no clean solution
     original_titles = []
     for bar in bars:
@@ -952,9 +952,9 @@ class AnimateRoots:
         ren = renWin.GetRenderers().GetFirstRenderer()
         for a in self.actors:
             ren.RemoveActor(a)
-        for a in ren.GetActors2D():
-            ren.RemoveActor2D(a)
-        ren.AddActor2D(self.color_bar)
+        for a in [p for p in ren.GetViewProps() if isinstance(p, vtk.vtkActor2D)]:
+            ren.RemoveViewProp(a)
+        ren.AddViewProp(self.color_bar)
         self.actors = []
         self.create_root_actors()
         self.create_soil_actors()

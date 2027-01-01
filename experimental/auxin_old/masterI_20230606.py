@@ -258,9 +258,7 @@ def setKrKx_phloem(r): #inC
     #r.setPerimeter_st([[0,Perimeter_s_r0,Perimeter_s_r12,Perimeter_s_r12,Perimeter_s_r0],[0,Perimeter_s_s,Perimeter_s_s],[0,Perimeter_s_l]])
 
 def doConditionDefault(rinput, timeSinceDecap_,i, simtime, memoryCondition, nodeD, inputdata):
-    if timeSinceDecap_ > 1.:
-        raise Exception
-    return False
+    return False # never stop early: the run ends testTime days after decapitation (see simMax)
 def successPointsDefault(rinput, timeSinceDecap_,i, simtime, memoryCondition, nodeD, inputdata):
     return memoryCondition
 
@@ -323,6 +321,8 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         
 
     def write_file_float(name, data):
+        if isinstance(data, np.generic):
+            data = data.item() # numpy >= 2: repr(np.float64(1.)) is 'np.float64(1.0)' and not '1.0'
         if doPrint:
             name2 = 'results'+ directoryN+ name+ dir4allResults+ '.csv'
             with open(name2, 'a') as log:
@@ -526,8 +526,8 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
 
     r.expression = 6
     r.update_viscosity = False
-    r.solver = 1
-    r.atol = 1e-10# 1e-14
+    r.solver = 32 # KLU (direct sparse solver): faster and more accurate than 1 (SPFGMR without preconditioner)
+    r.atol = 1e-12 # 1e-10: too large negative starch contents if k_S_ST > 0
     r.rtol = 1e-6#1e-10
     #r.doNewtonRaphson = False;r.doOldEq = False
     SPAD= 60.0
@@ -616,6 +616,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
     Q_ST_init = np.array([])
     Q_meso_init  = np.array([])
     Q_AuxinInit  = np.array([])
+    Q_Gr_burnin  = np.array([]) # sucrose used for growth during burn-in, per node
     Q_Gr4bu =Q_Gr3bu=Q_Gr2bu=[0]
     deltasucorgbu = np.array([])
     AnSum = 0
@@ -750,7 +751,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
                 print("error while running r.startPM",thread, simDuration)
                 r.doTroubleshooting = True
                 #r.startPM(startphloem, endphloem, stepphloem, ( weatherX["TairC"]  +273.15) , verbose_phloem, filename)
-                raise Exception("error while running r.startPM")
+                raise # keep the error message of the solver
         if ((r.stopAt >= 0) and (r.stopAt < 13)) or (not doStartPM): 
             r.Q_out = np.full(Nt*10,0.)
             r.C_ST = np.full(Nt,0.)
@@ -774,6 +775,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         Q_Rm    = np.array(r.Q_out[(Nt*2):(Nt*3)])
         Q_Exud  = np.array(r.Q_out[(Nt*3):(Nt*4)])
         Q_Gr    = np.array(r.Q_out[(Nt*4):(Nt*5)])
+        Q_Gr[:len(Q_Gr_burnin)] -= Q_Gr_burnin # only count growth since the end of burn-in
         Q_S_ST  = np.array(r.Q_out[(Nt*7):(Nt*8)])
         
         
@@ -830,7 +832,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         Q_outmax_i    = Q_Rmmax_i + Q_Exudmax_i   + Q_Grmax_i
           
         assert np.min(Q_ST) >= 0, "np.min(Q_ST) < 0"
-        assert np.min(Q_meso) >= 0, "np.min(Q_meso) < 0"
+        assert np.min(Q_meso) >= -1e-5, "np.min(Q_meso) < 0" # tolerance: solver precision (r.atol)
         assert np.min(Q_Rm_i) >= -1e-5, "np.min(Q_Rm_i) < 0"
         assert np.min(Q_Gr_i) >= -1e-5, "np.min(Q_Gr_i) < 0"
         assert np.min(Q_Exud_i) >= -1e-5, "np.min(Q_Exud_i) < 0"
@@ -938,7 +940,8 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
         dtreal = ( time.time() - dt_lastWrote)
         dtsimsim = simDuration - dt - dtSIM_lastWrote
         budStage = np.array([org.budStage for org in orgs]) 
-        if(not r.burnInTime) and (doDict or ((dtreal >= dt_write) and (dtsimsim >= dtSIM_write) )):
+        doWrite = (not r.burnInTime) and (doDict or ((dtreal >= dt_write) and (dtsimsim >= dtSIM_write - 1e-9))) # 1e-9: rounding error of simDuration
+        if doWrite:
             write_file_array("time_all", np.array([thread, simDuration,simMax,temp_time , start_time,temp_time - start_time]))
             write_file_float("time", simDuration)
             write_file_array("C_Auxin", C_Auxin)
@@ -1039,7 +1042,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             print(ot_orgs,len(ot_orgs))
             print(len(orgs))
             raise Exception
-        if not doDict:
+        if (not doDict) and doWrite:
             dt_lastWrote = time.time()
             dtSIM_lastWrote = simDuration - dt
             
@@ -1362,6 +1365,10 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             if ö == 0:
                 r.updateAuxin(finalAnalytic)
                 Q_AuxinInit = np.array(r.Q_out[(Nt*9):(Nt*10)])
+                InAuxin = 0 # restart the balance: earlier production is replaced by Q_AuxinInit
+                _Q_out = np.array(r.Q_out)
+                _Q_out[(Nt*8):(Nt*9)] = 0. # same for the auxin removed so far (OutAuxin)
+                r.Q_out = _Q_out
             if __name__ == '__main__':
                 print("mainStemAux_mean_, analytical",mainStemAux_std_, mainStemAux_mean_, mainStemAux_)
             # raise Exception
@@ -1395,6 +1402,9 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             Q_AuxinInit = Q_Auxin
             Q_meso_init = Q_meso
             Q_outTemp[Ntbu:(Ntbu*2)] = Q_meso 
+            # keep Q_Gr: PhloemFlux has its own running total (Q_GrowthtotBU) which is not reset
+            Q_Gr_burnin = Q_Gr.copy()
+            Q_outTemp[(Ntbu*4):(Ntbu*5)] = Q_Gr_burnin
             r.Q_out = Q_outTemp
             InAuxin =0
             Q_in = 0
@@ -1411,7 +1421,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             Q_meso  = np.array(r.Q_out[Ntbu:(Ntbu*2)])
             Q_Rm    = np.array(r.Q_out[(Ntbu*2):(Ntbu*3)])
             Q_Exud  = np.array(r.Q_out[(Ntbu*3):(Ntbu*4)])
-            Q_Gr    = np.array(r.Q_out[(Ntbu*4):(Ntbu*5)])
+            Q_Gr    = np.array(r.Q_out[(Ntbu*4):(Ntbu*5)]) - Q_Gr_burnin
             #Q_in   += sum(np.array(r.AgPhl)*dt)
             Q_out   = Q_Rm + Q_Exud + Q_Gr
             Q_STLost = np.array(r.SucSTLost)
@@ -1443,7 +1453,7 @@ def runSim(startDate, directoryN_,doVTP, verbosebase,
             #raise Exception
         
             
-        if doDict and (( time.time() - dt_lastWrote) >= dt_write) and (( simDuration - dt - dtSIM_lastWrote ) >= dtSIM_write)  :
+        if doDict and (( time.time() - dt_lastWrote) >= dt_write) and (( simDuration - dt - dtSIM_lastWrote ) >= dtSIM_write - 1e-9)  :
             #print("write",time.time())
             for keykey in outputsDict_array.keys():
                 name2 = 'results'+ directoryN+ keykey+ dir4allResults+ '.csv'
@@ -1582,7 +1592,8 @@ if __name__ == '__main__':
      testTime=9, dtBefore = 1/24, dtAfter= 30/(60*24),
     start_time = start_time_,
      doPrint = True, doDict = False,
-     dt_write = 0, dtSIM_write = 30/(60*24),auxin_D=0.,
+     dt_write = 0, dtSIM_write = 30/(60*24),
+     auxin_D=2.4e-3, # PLACEHOLDER, arbitrary value: auxin removal at the root tips (same magnitude as auxin_alpha). TODO: set a real value
     #doCondition = doCondition_
            simMax_ = simMax__,
            fileparam =fileparam_,

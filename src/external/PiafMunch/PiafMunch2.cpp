@@ -158,6 +158,20 @@ extern Fortran_vector Alpha_st;
 extern Fortran_vector Delta_JA_ST ;
 extern Fortran_vector C_AuxinOut;
 
+/**
+ * Target-oriented starch variation rate: k * (C - C_targ) * vol.
+ * The breakdown (negative rate) fades out smoothly when there is no starch left (below about C_fade), instead of being switched off at 0:
+ * an abrupt switch, or resetting the starch content in the solver state, makes the KLU solver (solver == 32) fail when C is close to C_targ.
+ * If the starch content is slightly < 0 (solver undershoot), the rate brings it back to 0.
+ */
+static double starchTargetRate(double k, double C, double C_targ, double vol, double Q_starch)
+{
+	const double C_fade = 3e-5; // (mmol / ml)
+	double rate = k * (C - C_targ) * vol;
+	if(rate < 0.){ rate *= Q_starch / (fabs(Q_starch) + C_fade * vol); }
+	return rate;
+}
+
 void PhloemFlux::C_fluxes(double t, int Nt)  
 {
 	double TairC = TairK_phloem - 273.15;
@@ -167,7 +181,7 @@ void PhloemFlux::C_fluxes(double t, int Nt)
 	for (int i = 1 ; i <= Nt ; i++) 
 	{ // edit (make different loops) to enter specific equations for specific nodes or conn.orders
 		double CSTi = max(0.,C_ST[i]);// From A.Lacointe: solver may try C<0 even if actual C never does
-		double Cmeso = max(0.,Q_Mesophyll[i]/vol_ParApo[i]);//concentration in meosphyll compartment
+		double Cmeso = (vol_ParApo[i] > 0.) ? Q_Mesophyll[i]/vol_ParApo[i] : 0.;//concentration in mesophyll compartment. can be slightly < 0 (solver undershoot): loading then brings it back to 0
 		bool isLeafBlade = vol_ParApo[i] > 0.;
 		// if(isLeafBlade)
 		// {
@@ -180,17 +194,11 @@ void PhloemFlux::C_fluxes(double t, int Nt)
 		double Q_Rmmax_ ;double Q_Exudmax_;double Fu_lim;
 		//Q_AuxinOut_dot[i] = 0;// not used currently
 		
-		Q_Fl[i] = (Vmaxloading *len_leaf[i])* Cmeso/(Mloading + Cmeso) * exp(-max(0.,(CSTi - C_targMeso))* beta_loading);//phloem loading. from Stanfield&Bartlett_2022
+		Q_Fl[i] = (Vmaxloading *len_leaf[i])* Cmeso/(Mloading + fabs(Cmeso)) * exp(-max(0.,(CSTi - C_targMeso))* beta_loading);//phloem loading. from Stanfield&Bartlett_2022
 		CSTi = max(0., CSTi-CSTimin); //if CSTi < CSTimin, no sucrose usage
 		//if(!isLeafBlade)
 		//{
-			Q_S_ST_dot[i] = k_S_ST * (CSTi - C_targ) * vol_ST[i]; // (Vmax and kHyd) or k3 (below),  or all three, should be zero
-			
-			if((Q_S_ST[i] <= 0.) && (Q_S_ST_dot[i] < 0.)) { // control negative starch concentrations (remove 4-lines-block if not relevant)
-				//cout << "at t=" << t << ", node#" << i << ": Starch <= 0 and Starch_dot < 0  =>  Starch_dot set to zero" << endl ;
-				Q_S_ST_dot[i] = 0. ;
-				Q_S_ST[i] = 0.;
-			}
+			Q_S_ST_dot[i] = starchTargetRate(k_S_ST, CSTi, C_targ, vol_ST[i], Q_S_ST[i]); // (Vmax and kHyd) or k3 (below),  or all three, should be zero
 		//}
 		
 		

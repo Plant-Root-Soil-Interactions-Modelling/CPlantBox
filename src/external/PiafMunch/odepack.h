@@ -73,6 +73,11 @@
 
 //void(*aux)(double,double*, shared_ptr<PhloemFlux>),
 												  
+// optional, for cvode_direct(solver = KLU): sparsity pattern of the Jacobian. colRows[j] = (0-based, sorted) rows i for which dydt[i] depends on y[j].
+// Allows to compute the Jacobian with a few calls of f (independent columns are perturbed together) instead of one call per column.
+// Used only if colRows.size() == y.size(). Set an empty pattern to go back to the column by column evaluation.
+void setKLUJacPattern(const std::vector<std::vector<int>>& colRows);
+
 int cvode_direct(void(*f)(double,double*,double*), Fortran_vector& y, Fortran_vector &T, void(*aux)(double,double*), Fortran_vector& atol, Fortran_vector& rtol,
 			  int solver = DENSE, int nbVar_dot = 0, Fortran_vector** Var_primitive = NULL, Fortran_vector** Var_dot = NULL, bool verbose = true, bool STALD = true,
 			  void(*rootfind)(double, double*, double*) = NULL, int nrootfns = 0, int mu = 1, int ml = 1);

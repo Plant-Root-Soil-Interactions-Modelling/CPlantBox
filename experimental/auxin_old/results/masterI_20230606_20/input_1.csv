@@ -1,0 +1,2 @@
+directoryN_,doVTP,verbosebase,PRate_,thresholdAux,RatiothresholdAux,Qmax_,thresholdSuc,useLength,maxLBud[0],maxLBudDormant[0],maxLBudDormant[1],maxLBudDormant[2],L_dead_threshold,nodeD,thread,testTime,dtBefore,dtAfter,start_time,dt_write,dtSIM_write,doPrint,doDict,auxin_D,kss,kaa,fileparam,Klight,BerthLim,mainStemAux_mean
+/masterI_20230606_20/,0,False,0.0068,0,1,0.001,0.09,2,1.0,0.15,0.15,0.15,2000.0,7,1,9,0.041666666666666664,0.020833333333333332,1798658635.3783853,0,0.020833333333333332,True,False,0.0024,0.2,1,UQ_1LeafRS,0.0,3.0,np.float64(23.178161334076908)

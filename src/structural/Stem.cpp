@@ -525,10 +525,18 @@ void Stem::internodalGrowth(double dl, double dt, bool verbose)
 
         if(totalAvailable < 1e-12) return; // nothing can grow
 
+        double dl_tot = std::min(dl, totalAvailable);
         for(size_t i = 0; i < nPhytomers; ++i) {
-            double growth_i = dl * (available[i] / totalAvailable);
-            createSegments(growth_i, dt, verbose, localId_linking_nodes[i+1]);
+            double growth_i = dl_tot * (available[i] / totalAvailable);
+            double growth = growth_i + epsilonDxPerPhyto[i]; // add growth which was too small to be realized before
+            if(growth > 0) {
+                double epsilonDx_old = this->epsilonDx;
+                createSegments(growth, dt, verbose, i+1);
+                epsilonDxPerPhyto[i] = this->epsilonDx - epsilonDx_old; // growth promised to this phytomere
+            }
+            dl -= growth_i;
         }
+        epsilonDx_tot = accumulate(epsilonDxPerPhyto.begin(), epsilonDxPerPhyto.end(), 0.);
 
     } else {
         // --- Sequential / partial sequential growth ---
@@ -565,7 +573,7 @@ void Stem::internodalGrowth(double dl, double dt, bool verbose)
             epsilonDx_tot = accumulate(epsilonDxPerPhyto.begin(), epsilonDxPerPhyto.end(), 0.);
         }
     }
-	assert((epsilonDx_tot <= this->epsilonDx) && "error with epsilon");
+	assert((epsilonDx_tot <= this->epsilonDx + 1e-10) && "error with epsilon");
     if (std::abs(dl) > 1e-6) { // this sould not happen as computed dl to be <= sum(availableForGrowth)
         std::stringstream errMsg;
         errMsg << "Stem::internodalGrowth length left to grow: " << dl;

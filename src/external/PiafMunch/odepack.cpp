@@ -25,6 +25,8 @@
 
 #include <PiafMunch/odepack.h>
 #include <time.h>
+#include <vector>
+#include <algorithm>
 
 // La fonction suivante "habille" un Fortran_vector en N_Vector, i.e. "cree" un N_Vector
 // qui PARTAGE LES MEMES DONNEES (atributs v_ et NV_DATA_S, resp.)  que le Fortran_vector d'origine.
@@ -189,6 +191,74 @@ static int Jac_(realtype t, N_Vector y, N_Vector fy, SUNMatrix J, void *user_dat
 }
 
 
+/* Jacobian with known sparsity pattern (see setKLUJacPattern): columns without common row are perturbed together (Curtis, Powell and Reid, 1974) */
+static std::vector<std::vector<int>> jacColRows; // rows of each column, always contains the diagonal
+static std::vector<std::vector<int>> jacGroups;  // groups of independent columns
+static sunindextype jacNNZ = 0;
+
+void setKLUJacPattern(const std::vector<std::vector<int>>& colRows) {
+	int N = colRows.size();
+	jacColRows = colRows;
+	jacGroups.clear();
+	jacNNZ = 0;
+	std::vector<std::vector<int>> rowGroups(N); // groups which already have a column acting on this row
+	std::vector<int> forbidden; // forbidden[g] == j: group g cannot be used for column j
+	for (int j = 0; j < N; j++) {
+		std::vector<int>& rows = jacColRows[j];
+		if (!rows.empty()) { // columns without any effect do not need to be perturbed
+			for (int i : rows) { for (int g : rowGroups[i]) { forbidden[g] = j; } }
+			int g = 0;
+			while ((g < (int)jacGroups.size()) && (forbidden[g] == j)) { g++; }
+			if (g == (int)jacGroups.size()) { jacGroups.push_back(std::vector<int>()); forbidden.push_back(-1); }
+			jacGroups[g].push_back(j);
+			for (int i : rows) { rowGroups[i].push_back(g); }
+		}
+		auto it = std::lower_bound(rows.begin(), rows.end(), j);
+		if ((it == rows.end()) || (*it != j)) { rows.insert(it, j); }
+		jacNNZ += rows.size();
+	}
+}
+
+static int Jac_grouped_(realtype t, N_Vector y, N_Vector fy, SUNMatrix J, void *user_data, N_Vector tmp1, N_Vector tmp2, N_Vector tmp3) {
+	CVodeMem cv_mem = (CVodeMem)cvode_mem;
+	sunindextype N = SM_COLUMNS_S(J);
+	assert((sunindextype)jacColRows.size() == N);
+	assert(SM_NNZ_S(J) >= jacNNZ);
+	SUNMatZero(J);
+	sunindextype *colptrs = SUNSparseMatrix_IndexPointers(J);
+	sunindextype *rowvals = SUNSparseMatrix_IndexValues(J);
+	realtype *data = SUNSparseMatrix_Data(J);
+	sunindextype nz = 0;
+	for (sunindextype j = 0; j < N; j++) { // the structure is always the same: no need to re-initialize KLU
+		colptrs[j] = nz;
+		for (int i : jacColRows[j]) { rowvals[nz] = i; data[nz] = ZERO; nz++; }
+	}
+	colptrs[N] = nz;
+	realtype *y_data = N_VGetArrayPointer(y), *fy_data = N_VGetArrayPointer(fy), *ewt_data = N_VGetArrayPointer(cv_mem->cv_ewt);
+	realtype *ftemp_data = N_VGetArrayPointer(tmp1), *ysav = N_VGetArrayPointer(tmp2), *incs = N_VGetArrayPointer(tmp3);
+	/* same increments as in Jac_ */
+	realtype srur = SUNRsqrt(cv_mem->cv_uround);
+	realtype fnorm = N_VWrmsNorm(fy, cv_mem->cv_ewt);
+	realtype minInc = (fnorm != ZERO) ? (MIN_INC_MULT * SUNRabs(cv_mem->cv_h) * cv_mem->cv_uround * N * fnorm) : ONE;
+	for (const std::vector<int>& group : jacGroups) {
+		for (int j : group) {
+			ysav[j] = y_data[j];
+			incs[j] = SUNMAX(srur*SUNRabs(ysav[j]), minInc / ewt_data[j]);
+			y_data[j] += incs[j];
+		}
+		int retval = cv_mem->cv_f(t, y, tmp1, cv_mem->cv_user_data);
+		for (int j : group) { y_data[j] = ysav[j]; }
+		if (retval != 0) return retval;
+		for (int j : group) {
+			for (sunindextype k = colptrs[j]; k < colptrs[j + 1]; k++) {
+				sunindextype i = rowvals[k];
+				if (ftemp_data[i] != fy_data[i]) { data[k] = (ftemp_data[i] - fy_data[i]) / incs[j]; }
+			}
+		}
+	}
+	return 0;
+}
+
 int cvode_direct(void(*f)(double,double*,double*), Fortran_vector& y, Fortran_vector &T, void(*aux)(double,double*), Fortran_vector& atol, Fortran_vector& rtol, int solver,
 	     int nbVar_dot, Fortran_vector** Var_primitive, Fortran_vector** Var_dot, bool verbose, bool STALD, void(*rootfind)(double, double*, double*), int nrootfns, int mu, int ml) {
 	ff = f ;
@@ -207,6 +277,7 @@ int cvode_direct(void(*f)(double,double*,double*), Fortran_vector& y, Fortran_ve
   N_Vector abstol(InPlace_NVector(atol)) ;
   N_Vector yy(InPlace_NVector(y));              // "habille" le Fortran_vector y en N_Vector sans occuper de memoire suppl.
   SUNMatrix A;
+  bool useJacPattern = (solver == KLU) && ((int)jacColRows.size() == neq);
   double* y_ = InPlace_Array(y);	// y_ = y.v_
 	t = t_sav = T[1] ;
    Fortran_vector** Var_primitive_sav ;
@@ -264,7 +335,7 @@ int cvode_direct(void(*f)(double,double*,double*), Fortran_vector& y, Fortran_ve
 			  if (!LS) { _LogMessage("erreur SUNLinSol_Band"); return -1; }
 		  } else {
 				if (solver == KLU) {// cree les 3 espaces memoire (KLU::Ax, Ai, Ap) dimensionnes ; on pourra les redimensionner ulterieurement...
-					A = SUNSparseMatrix(neq, neq, neq, CSC_MAT);// 3eme arg : nnz = neq = le + petit a priori (la diag.)
+					A = SUNSparseMatrix(neq, neq, useJacPattern ? jacNNZ : neq, CSC_MAT);// 3eme arg : nnz = neq = le + petit a priori (la diag.)
 					if (check_flag((void *)A, "SUNSparseMatrix", 0)) return(1);
 					/* Create KLU solver object for use by CVode */
 					LS = SUNLinSol_KLU(yy, A);
@@ -277,7 +348,7 @@ int cvode_direct(void(*f)(double,double*,double*), Fortran_vector& y, Fortran_ve
 	  flag = CVodeSetLinearSolver(cvode_mem, LS, A);
 	  if (check_flag(&flag, "CVodeSetLinearSolver", 1)) return(1);
 	  if (solver == KLU) {
-		  flag = CVodeSetJacFn(cvode_mem, Jac_);
+		  flag = CVodeSetJacFn(cvode_mem, useJacPattern ? Jac_grouped_ : Jac_);
 		  if (check_flag(&flag, "CVodeSetJacFn", 1)) return(1); // Non-zero = erreur
 	  }
   }

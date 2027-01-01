@@ -121,6 +121,7 @@
 </organ>
 
 <organ type="stem" name="bud" subType="2">
+	<parameter name="nodalGrowth" value="0"/>
 	<parameter name="ratioSeqGrowth" value="0.5"/>
 	<parameter name="budStage_init" value="0"/>
 	<parameter name="lb" value="0.16" dev="0"/>
@@ -150,6 +151,7 @@
 	<parameter name="successor" numLat="1" subType="3" organType="4" percentage="1" where="-0"/>
 </organ>
 <organ type="stem" name="bud" subType="3">
+	<parameter name="nodalGrowth" value="0"/>
 	<parameter name="ratioSeqGrowth" value="0.5"/>
 	<parameter name="budStage_init" value="0"/>
 	<parameter name="lb" value="0.16" dev="0"/>
