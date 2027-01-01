@@ -63,6 +63,7 @@ hm.wilting_point = -10000
 path = pb.data_path() + "/functional/"
 hm.read_photosynthesis_parameters(filename=path + "plant_photosynthesis/photosynthesis_parameters2025")  # |\label{l52:read}|
 hm.read_phloem_parameters(filename=path + "plant_sucrose/phloem_parameters2025")  # |\label{l52:read2}|
+hm.solver = 32  # KLU (direct sparse solver): faster and more accurate than the default 1 (SPFGMR without preconditioner)
 # list_data = hm.get_phloem_data_list() # option of data that can be obtained from the phloem model # |\label{l52:outputOptions}|
 # hm.write_phloem_parameters(filename= 'phloem_parameters')  # |\label{l52:read_end}|
 
@@ -88,10 +89,11 @@ for i in range(n_steps):
     hm.solve(sim_time=plant_age, rsx=sx, cells=True, ea=ea, es=es, PAR=weatherData_i["PAR"] * (24 * 3600) / 1e4, TairC=weatherData_i["Tair"], verbose=0)  # |\label{l52:solve}|
 
     # Plant inner carbon balance
+    hm.Ag4Phloem = np.maximum(hm.Ag4Phloem, 0.0)  # no leaf net respiration (negative net assimilation, e.g. at night)
     hm.solve_phloem_flow(dt)  # |\label{l52:balance}|
 
     # Post processing
-    cumulAssimilation += np.sum(hm.get_net_assimilation()) * dt  #  [mol CO2]
+    cumulAssimilation += np.sum(np.maximum(hm.get_net_assimilation(), 0.0)) * dt  #  [mol CO2]
     cumulTranspiration += np.sum(hm.get_transpiration()) * dt  # [cm3]
     C_ST = hm.get_phloem_data(data="sieve tube concentration")
     Q_Rm = hm.get_phloem_data(data="maintenance respiration", doSum=True)  # cumulative

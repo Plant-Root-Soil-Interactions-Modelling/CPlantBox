@@ -23,6 +23,10 @@
 *
 -----------------------------------------------------------------------------------------------------------------------------------*/
 
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
 #include <PiafMunch/runPM.h>
 
 vector<int> I_Upflow, I_Downflow ; //  I_Upflow(resp.I_Downflow)[jf=1..Nc] = id# of conv. upflow (resp. conv. downflow) node of internode flux #jf
@@ -172,6 +176,8 @@ Fortran_vector* FV ; Fortran_matrix* FM ; string QS ;
 bool AutoQuit(false); // will be TRUEd if launched with '-q' (which will also disable Plotting)
 
 
+static std::string toStringSci(double x){ std::ostringstream o; o<<x; return o.str(); }
+
 int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double TairK, bool verbose, std::string filename) {
 	//std::string nametroubleshootingfile = "outputPM"+"_"+ std::to_string(simTime)+".txt"
 	std::ofstream out(filename);
@@ -220,6 +226,8 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
 		std::cout <<"add pointer "<<std::endl;
 	}
 	phloem_ = this->Phloem();
+	std::string solverError = "";
+	if(solver == 32){ setJacPattern(); }else{ setKLUJacPattern({}); }
     for(is = 1 ; is < Breakpoint_index.size() ; is ++) { // allows several integration segments in relation to breakpoints (if any -- OK if none)
         SegmentTimes = subvector(OutputTimes, Breakpoint_index(is), Breakpoint_index(is+1))  ; // time segment between 2 breakpoints (Breakpoint_index(1) = 1 ; Breakpoint_index(Breakpoint_index.size()) = 1 + nbv)
         if(doTroubleshooting){
@@ -264,10 +272,21 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
 			case 33 : j = cvode_spils(fout, Y0, SegmentTimes, auxout, atol_, rtol, SPTFQMR, 1, PREC_LEFT, 2, Var_integrale, Var_derivee) ; break ; //
 				case 34: j = cvode_direct(fout, Y0, SegmentTimes, auxout, atol_, rtol, BAND, 2, Var_integrale, Var_derivee, true, true, NULL, 0, neq / 300, neq / 300); break; //
 			case 35: j = cvode_spils(fout, Y0, SegmentTimes, auxout, atol_, rtol, SPTFQMR, 1, PREC_BOTH, 2, Var_integrale, Var_derivee); break; //
-			default : cout << endl << "!! Error !! solver # must be within the range [1 , 35] !!" << endl ; j = -1 ; exit(-1) ;
+			default : solverError = "solver number must be within the range [1, 35]"; j = -1 ;
         }		
-		if (j < 0) return (-1); // solver init error
-		if (j > 0) break ; // simulation run-time error
+		if((j != 0) && solverError.empty()){ solverError = (j < 0) ? "the solver could not be initialized" : "the solver stopped before the end of the simulation"; }
+		if(solverError.empty()){
+			for(int k = 1 ; k <= Y0.size() ; k++){
+				if(!std::isfinite(Y0[k])){ solverError = "the solution contains nan or infinite values"; break; }
+			}
+		}
+		if(!solverError.empty()){ // do not go on with wrong values
+			delete [] y_dot; y_dot = NULL;
+			if(doTroubleshooting){std::cout.rdbuf(coutbuf);} //reset to standard output again
+			throw std::runtime_error("PhloemFlux::startPM: solver " + std::to_string(solver) + " failed between t = "
+				+ std::to_string(StartTime) + " and " + std::to_string(EndTime) + " d: " + solverError
+				+ " (atol = " + toStringSci(atol_double) + ", rtol = " + toStringSci(rtol_double) + "). See the solver messages above.");
+		}
         
     }
     // ********************* OUTPUT *********************************
@@ -275,7 +294,16 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
 		std::cout<<"MEMORY LIBERATIONS"<<std::endl;
 	}
     // MEMORY LIBERATIONS:
-    delete [] y_dot;
+	// contents slightly < 0 (solver precision) are set to 0 before they are used (growth, next time step, outputs)
+	double minContent = 0.; int nNegative = 0;
+	for(int j = 1 ; j <= Y0.size() ; j ++)
+	{
+		if(Y0[j] < 0.){ minContent = std::min(minContent, Y0[j]); nNegative++; Y0[j] = 0.; }
+	}
+	// the solver compares the root mean square of all errors with the tolerance: one value can be off by up to atol * sqrt(number of values)
+	if(minContent < - std::max(atol_double, 1e-12) * std::sqrt(double(Y0.size()))){ // more than the solver precision: do not hide it (a smaller atol helps)
+		std::cerr<<"PhloemFlux::startPM: "<<nNegative<<" sucrose contents < 0 were set to 0, lowest value: "<<minContent<<" mmol"<<std::endl;
+	}
 	//for python:
 	this->Q_outv = Y0.toCppVector();//att: now has several outputs
 	
@@ -284,6 +312,7 @@ int PhloemFlux::startPM(double StartTime, double EndTime, int OutputStep,double 
 	{
 		this->Q_out_dotv[j-1] = y_dot[j] ; 
 	}
+	delete [] y_dot; y_dot = NULL;
 	this->C_STv = C_ST.toCppVector();
 	this->vol_STv = vol_ST.toCppVector();
 	this->Q_Grmaxv = Q_Grmax.toCppVector();
@@ -319,6 +348,34 @@ void OutputSettings()  {
 }
 
 
+
+/**
+ * Gives to the KLU solver the compartments which influence each other (see f() and C_fluxes()).
+ * ! needs to be adapted if new dependencies between the compartments are added in f() or C_fluxes() !
+ */
+void PhloemFlux::setJacPattern()
+{
+	// order of the compartments, see f()
+	enum {ST = 0, MESO = 1, RM = 2, EXUD = 3, GTOT = 4, RMMAX = 5, GTOTMAX = 6, S_MESO = 7, S_ST = 8, MUCIL = 9};
+	if(neq_coef != 10){ throw std::runtime_error("PhloemFlux::setJacPattern: adapt the pattern to the new number of compartments"); }
+	std::vector<std::vector<int>> neighbours(Nt); // 0-based, contains the node itself
+	for(int i = 0; i < Nt; i++){ neighbours[i].push_back(i); }
+	for(int j = 1; j <= Nc; j++){
+		neighbours[I_Upflow[j] - 1].push_back(I_Downflow[j] - 1);
+		neighbours[I_Downflow[j] - 1].push_back(I_Upflow[j] - 1);
+	}
+	std::vector<std::vector<int>> colRows(Nt * neq_coef); // the other compartments (RM, EXUD, ...) do not influence anything
+	for(int i = 0; i < Nt; i++){
+		auto& st = colRows[i + Nt * ST];
+		for(int n : neighbours[i]){ st.push_back(n + Nt * ST); } // axial flow
+		for(int c : {MESO, RM, EXUD, GTOT, RMMAX, S_ST, MUCIL}){ st.push_back(i + Nt * c); }
+		std::sort(st.begin(), st.end());
+		colRows[i + Nt * MESO] = {i + Nt * ST, i + Nt * MESO, i + Nt * S_MESO};
+		colRows[i + Nt * S_MESO] = {i + Nt * MESO, i + Nt * S_MESO};
+		colRows[i + Nt * S_ST] = {i + Nt * ST, i + Nt * S_ST, i + Nt * MUCIL};
+	}
+	setKLUJacPattern(colRows);
+}
 
 void PhloemFlux::aux(double t, double * y) {	// launch auxiliary calculations to store dynamics of temporary variables, , shared_ptr<PhloemFlux> PhloemObject
 	f(t, y, y_dot) ;			// Update all variables from Y as returned by solver
